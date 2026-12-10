@@ -1,0 +1,30 @@
+# Fly-deploy. Imagen pushas och deployas av GitHub Actions (se workflow),
+# eller manuellt: fly deploy --config deploy/fly/fly.toml --image <image>
+app = "otp-sthlm" # byt till ditt appnamn
+primary_region = "arn"
+
+[env]
+  # ~75 % av maskinens RAM
+  JAVA_TOOL_OPTIONS = "-Xmx4500m"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # Stoppa när ingen använder den. Kallstart = grafladdning, räkna med en stund.
+  # Sätt min_machines_running = 1 för alltid-på.
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [[http_service.checks]]
+    grace_period = "180s"
+    interval = "30s"
+    timeout = "5s"
+    method = "GET"
+    path = "/"
+
+[[vm]]
+  # Fly begränsar RAM per delad CPU – höj cpus om deployen klagar på minnet.
+  cpu_kind = "shared"
+  cpus = 4
+  memory = "6gb"

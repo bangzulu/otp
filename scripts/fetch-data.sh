@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Hämtar SL:s GTFS (Trafiklab GTFS Regional) och klipper ut OSM för Stockholms län.
+# Resultat: work/sl-gtfs.zip och work/stockholm.osm.pbf
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+: "${TRAFIKLAB_STATIC_KEY:?Sätt TRAFIKLAB_STATIC_KEY (se .env.example)}"
+# lon_min,lat_min,lon_max,lat_max – länet med lite marginal (Uppsala, Bålsta, Landsort, Grisslehamn)
+OSM_BBOX="${OSM_BBOX:-17.0,58.6,19.6,60.3}"
+OSM_URL="${OSM_URL:-https://download.geofabrik.de/europe/sweden-latest.osm.pbf}"
+
+command -v osmium >/dev/null || { echo "osmium saknas: brew install osmium-tool (Mac) / apt install osmium-tool"; exit 1; }
+mkdir -p cache work
+
+# --- GTFS ---
+# Bronze-kvoten är bara 50 nedladdningar/månad, så hoppa över om filen är färskare än 20 h (FORCE=1 tvingar).
+gtfs=work/sl-gtfs.zip
+if [[ -z "${FORCE:-}" && -f "$gtfs" && -n "$(find "$gtfs" -mmin -1200)" ]]; then
+  echo "GTFS är färsk (<20 h), hoppar över. FORCE=1 för att hämta ändå."
+else
+  echo "Hämtar SL GTFS Regional…"
+  curl -fSL --retry 3 --compressed -o "$gtfs.tmp" \
+    "https://opendata.samtrafiken.se/gtfs/sl/sl.zip?key=${TRAFIKLAB_STATIC_KEY}"
+  python3 - "$gtfs.tmp" <<'PY'
+import sys, zipfile
+z = zipfile.ZipFile(sys.argv[1])
+names = set(z.namelist())
+missing = {"stops.txt", "stop_times.txt", "trips.txt", "routes.txt"} - names
+if missing or z.testzip():
+    sys.exit(f"Trasig GTFS, saknar {missing}")
+PY
+  mv "$gtfs.tmp" "$gtfs"
+fi
+
+# --- OSM ---
+echo "Hämtar Sverige-OSM (bara om Geofabrik har en nyare fil)…"
+pbf=cache/sweden-latest.osm.pbf
+if [[ -f "$pbf" ]]; then
+  curl -fSL --retry 3 -z "$pbf" -o "$pbf" "$OSM_URL"
+else
+  curl -fSL --retry 3 -o "$pbf" "$OSM_URL"
+fi
+
+echo "Klipper ut Stockholms län ($OSM_BBOX)…"
+osmium extract --bbox "$OSM_BBOX" --strategy complete_ways --overwrite \
+  -o work/stockholm.osm.pbf "$pbf"
+
+ls -lh work/sl-gtfs.zip work/stockholm.osm.pbf

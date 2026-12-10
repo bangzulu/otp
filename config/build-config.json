@@ -1,0 +1,10 @@
+{
+  "transitServiceStart": "-P2D",
+  "transitServiceEnd": "P45D",
+  "transitFeeds": [
+    { "type": "gtfs", "feedId": "sl", "source": "sl-gtfs.zip" }
+  ],
+  "osm": [
+    { "source": "stockholm.osm.pbf" }
+  ]
+}

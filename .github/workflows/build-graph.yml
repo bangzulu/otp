@@ -1,0 +1,68 @@
+name: Nattlig graf
+
+on:
+  schedule:
+    - cron: "17 1 * * *" # ca 02:17 svensk vintertid (UTC i cron)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: build-graph
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      TRAFIKLAB_STATIC_KEY: ${{ secrets.TRAFIKLAB_STATIC_KEY }}
+      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+      FLY_APP: ${{ vars.FLY_APP }}
+      BUILD_HEAP: ${{ vars.BUILD_HEAP || '11g' }}
+      SERVE_HEAP: 5g
+      IMAGE: otp-sthlm:ci
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Installera osmium
+        run: sudo apt-get update -q && sudo apt-get install -y -q osmium-tool
+
+      - name: Hämta data
+        run: make data FORCE=1
+
+      - name: Bygg graf
+        run: make graph
+
+      - name: Bygg image
+        run: make image
+
+      - name: Röktest
+        run: make smoke SMOKE_IMAGE=$IMAGE
+
+      - name: Pusha till GHCR
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          repo="ghcr.io/${GITHUB_REPOSITORY,,}"
+          tag="$(make -s print-OTP_VERSION)-$(date -u +%Y%m%d)"
+          for t in latest "$tag"; do
+            docker tag "$IMAGE" "$repo:$t"
+            docker push "$repo:$t"
+          done
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+
+      # Valfritt: aktiveras när secret FLY_API_TOKEN och variabeln FLY_APP finns
+      - name: Installera flyctl
+        if: env.FLY_API_TOKEN != '' && env.FLY_APP != ''
+        uses: superfly/flyctl-actions/setup-flyctl@master
+
+      - name: Deploya till Fly
+        if: env.FLY_API_TOKEN != '' && env.FLY_APP != ''
+        run: |
+          flyctl auth docker
+          docker tag "$IMAGE" "registry.fly.io/$FLY_APP:$TAG"
+          docker push "registry.fly.io/$FLY_APP:$TAG"
+          flyctl deploy --config deploy/fly/fly.toml --app "$FLY_APP" \
+            --image "registry.fly.io/$FLY_APP:$TAG"

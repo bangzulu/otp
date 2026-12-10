@@ -1,0 +1,68 @@
+#!/usr/bin/env python3
+"""Röktest: väntar tills OTP svarar och kräver minst en kollektivtrafikresa
+Skärholmen -> T-Centralen i morgon kl 08."""
+import json
+import os
+import sys
+import time
+import urllib.error
+import urllib.request
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
+
+BASE = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8080"
+TIMEOUT = int(os.environ.get("SMOKE_TIMEOUT", "600"))
+
+tz = ZoneInfo("Europe/Stockholm")
+dep = (datetime.now(tz) + timedelta(days=1)).replace(hour=8, minute=0, second=0, microsecond=0)
+
+QUERY = """
+{
+  planConnection(
+    origin: { location: { coordinate: { latitude: 59.2771, longitude: 17.9069 } } }
+    destination: { location: { coordinate: { latitude: 59.3313, longitude: 18.0596 } } }
+    dateTime: { earliestDeparture: "%s" }
+    first: 3
+  ) {
+    edges { node { start end legs { mode transitLeg route { shortName } from { name } to { name } } } }
+  }
+}
+""" % dep.isoformat()
+
+
+def post(query):
+    req = urllib.request.Request(
+        f"{BASE}/otp/gtfs/v1",
+        data=json.dumps({"query": query}).encode(),
+        headers={"Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(req, timeout=60) as r:
+        return json.load(r)
+
+
+deadline = time.time() + TIMEOUT
+while True:
+    try:
+        res = post(QUERY)
+        break
+    except (urllib.error.URLError, ConnectionError, TimeoutError) as e:
+        if time.time() > deadline:
+            sys.exit(f"OTP svarade inte inom {TIMEOUT}s: {e}")
+        time.sleep(5)
+
+if res.get("errors"):
+    sys.exit(f"GraphQL-fel: {json.dumps(res['errors'], ensure_ascii=False)}")
+
+edges = res["data"]["planConnection"]["edges"]
+transit = [e for e in edges if any(l["transitLeg"] for l in e["node"]["legs"])]
+for e in edges:
+    n = e["node"]
+    legs = " → ".join(
+        ((l["route"] or {}).get("shortName") or l["mode"]) if l["transitLeg"] else l["mode"].lower()
+        for l in n["legs"]
+    )
+    print(f'{n["start"][11:16]}–{n["end"][11:16]}  {legs}')
+
+if not transit:
+    sys.exit("Inga resor med kollektivtrafik hittades – grafen saknar troligen GTFS.")
+print(f"OK: {len(transit)} resor med kollektivtrafik.")

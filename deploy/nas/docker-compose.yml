@@ -1,0 +1,12 @@
+# OTP på NAS:en. Imagen (med färdig graf) byggs nattligt av GitHub Actions.
+# Lägg en .env bredvid med TRAFIKLAB_RT_KEY=… (och ev. OTP_IMAGE, SERVE_HEAP).
+services:
+  otp:
+    image: ${OTP_IMAGE:-ghcr.io/bangzulu/otp:latest}
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      JAVA_TOOL_OPTIONS: "-Xmx${SERVE_HEAP:-5g}"
+      TRAFIKLAB_RT_KEY: ${TRAFIKLAB_RT_KEY:?sätt TRAFIKLAB_RT_KEY i .env}
+    mem_limit: ${MEM_LIMIT:-6500m}

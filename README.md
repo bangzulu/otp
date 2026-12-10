@@ -1,0 +1,84 @@
+# otp
+
+OpenTripPlanner 2.10 för SL-trafiken: GTFS Regional (static + realtid) och OSM för Stockholms län.
+Samma image körs lokalt på Macen, på NAS:en och på Fly. Grafen byggs nattligt i GitHub Actions.
+
+```
+data (Trafiklab + Geofabrik) → graf (work/graph.obj) → image (OTP + graf) → Mac / NAS / Fly
+```
+
+## Lokalt på Macen
+
+Krav: Docker Desktop (ge den minst 10 GB RAM under Settings → Resources), `brew install osmium-tool`, python3.
+
+```bash
+cp .env.example .env        # fyll i TRAFIKLAB_STATIC_KEY och TRAFIKLAB_RT_KEY
+make data                   # SL-GTFS + OSM-utdrag för länet → work/
+make graph                  # bygger work/graph.obj
+make serve                  # http://localhost:8080 (med realtid)
+make serve RT=0             # utan realtid, sparar kvot
+make smoke                  # röktest: Skärholmen → T-Centralen i morgon 08:00
+```
+
+- Debug-UI: http://localhost:8080
+- GraphQL (GTFS-API): `POST /otp/gtfs/v1` (sökning: `planConnection`), GraphiQL: http://localhost:8080/graphiql
+
+Testa den deploybara imagen precis som den körs på NAS/Fly:
+
+```bash
+make image && make run-image
+```
+
+### Trafiklab-kvot
+
+| | Bronze | Silver |
+|---|---|---|
+| Static (nedladdningar/mån) | 50 | 250 |
+| Realtid (anrop/mån) | 30 000 | 2 000 000 |
+
+- `make data` hoppar över GTFS-nedladdning om filen är yngre än 20 h (`FORCE=1` tvingar).
+- Med realtid på drar OTP ca 4 anrop/min (≈ 125 h körning/mån på Bronze). För att köra dygnet runt behövs Silver.
+
+## GitHub Actions (nattlig graf)
+
+`.github/workflows/build-graph.yml` körs ca 02:17 varje natt och kan köras manuellt:
+data → graf → image → röktest → push till `ghcr.io/<owner>/<repo>:latest` och `:<otp-version>-<datum>`.
+Pushas bara om röktestet går igenom, annars ligger gårdagens image kvar.
+
+Secrets/variabler (Settings → Secrets and variables → Actions):
+
+| Namn | Typ | |
+|---|---|---|
+| `TRAFIKLAB_STATIC_KEY` | secret | krävs |
+| `BUILD_HEAP` | variable | standard `11g`. Sänk om runnern har mindre RAM |
+| `FLY_API_TOKEN` + `FLY_APP` | secret + variable | valfritt, aktiverar deploy till Fly |
+
+## NAS (Ugreen / valfri Docker-host)
+
+```bash
+cd deploy/nas
+echo "TRAFIKLAB_RT_KEY=…" > .env
+docker login ghcr.io          # PAT med read:packages om paketet är privat
+docker compose up -d
+```
+
+Lägg `deploy/nas/update.sh` i cron efter bygget, t.ex. `30 4 * * *`. Den hämtar ny image och startar om bara om den har ändrats.
+OTP behöver ca 5 GB heap + overhead (`mem_limit` 6,5 GB), så uppgradera NAS:en till 16 GB RAM.
+Nå den utifrån via Tailscale eller Cloudflare Tunnel, ingen portforward.
+
+## Fly
+
+```bash
+fly apps create <appnamn>                 # och ändra app i deploy/fly/fly.toml
+fly secrets set TRAFIKLAB_RT_KEY=… -a <appnamn>
+```
+
+Lägg sedan `FLY_API_TOKEN` (`fly tokens create deploy -a <appnamn>`) och `FLY_APP` i GitHub. Actions deployar då varje natt.
+Standard är auto-stop (billigt, men långsam kallstart). Sätt `min_machines_running = 1` för alltid-på.
+
+## Justera
+
+- **Version:** `OTP_VERSION` i `Makefile`. Grafen måste byggas med samma version som den körs med, vilket imagen garanterar.
+- **Område:** `OSM_BBOX` (lon_min,lat_min,lon_max,lat_max) i `scripts/fetch-data.sh`.
+- **Tidsfönster:** `transitServiceStart/End` i `config/build-config.json` (−2 d … +45 d håller nere RAM-behovet).
+- **Realtid:** frekvenser i `config/router-config.json`. Nyckeln läses från miljövariabeln `TRAFIKLAB_RT_KEY`.

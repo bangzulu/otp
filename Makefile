@@ -1,0 +1,70 @@
+# OpenTripPlanner för SL-trafiken
+# Samma flöde lokalt (Mac), i GitHub Actions och för deploy till NAS/Fly.
+
+-include .env
+export
+
+OTP_VERSION ?= 2.10.0
+OTP_IMAGE   ?= docker.io/opentripplanner/opentripplanner:$(OTP_VERSION)
+IMAGE       ?= otp-sthlm:local
+BUILD_HEAP  ?= 8g
+SERVE_HEAP  ?= 5g
+PORT        ?= 8080
+RT          ?= 1
+
+WORK := $(CURDIR)/work
+
+.PHONY: all data graph router serve smoke image run-image clean print-%
+
+all: data graph
+
+## Hämta SL-GTFS + klipp ut OSM för Stockholms län till work/
+data:
+	scripts/fetch-data.sh
+
+## Bygg graph.obj i work/
+graph:
+	cp config/build-config.json $(WORK)/
+	docker run --rm \
+		-e JAVA_TOOL_OPTIONS=-Xmx$(BUILD_HEAP) \
+		-v "$(WORK):/var/opentripplanner" \
+		$(OTP_IMAGE) --build --save
+
+## Välj router-config (RT=0 = utan realtid)
+router:
+ifeq ($(RT),0)
+	cp config/router-config.static.json $(WORK)/router-config.json
+else
+	@test -n "$(TRAFIKLAB_RT_KEY)" || (echo "Sätt TRAFIKLAB_RT_KEY i .env, eller kör med RT=0" && exit 1)
+	cp config/router-config.json $(WORK)/router-config.json
+endif
+
+## Starta OTP lokalt på http://localhost:$(PORT)
+serve: router
+	docker run --rm -it --name otp \
+		-p $(PORT):8080 \
+		-e JAVA_TOOL_OPTIONS=-Xmx$(SERVE_HEAP) \
+		-e TRAFIKLAB_RT_KEY \
+		-v "$(WORK):/var/opentripplanner" \
+		$(OTP_IMAGE) --load --serve
+
+## Röktest (utan realtid). SMOKE_IMAGE=<image> testar en färdig image i stället för work/
+smoke:
+	scripts/smoke.sh
+
+## Bygg deploybar image med grafen inbakad
+image:
+	docker build --build-arg OTP_VERSION=$(OTP_VERSION) -f docker/Dockerfile -t $(IMAGE) .
+
+## Kör den färdiga imagen lokalt (som på NAS/Fly)
+run-image:
+	docker run --rm -it -p $(PORT):8080 \
+		-e JAVA_TOOL_OPTIONS=-Xmx$(SERVE_HEAP) \
+		-e TRAFIKLAB_RT_KEY \
+		$(IMAGE)
+
+clean:
+	rm -rf work cache
+
+print-%:
+	@echo $($*)
