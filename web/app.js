@@ -7,7 +7,6 @@ const cfg = await fetch("config.json").then(r => r.json()).catch(() => ({}));
 const OTP = (cfg.otp ?? "").replace(/\/$/, "");
 const PLACES = (cfg.places || "https://platsuppslag.fly.dev").replace(/\/$/, "");
 const QUERY = await fetch("plan.graphql").then(r => r.text());
-const PAGE = 5;
 
 // ---------- GraphQL ----------
 async function gql(query, variables) {
@@ -96,6 +95,7 @@ const realTime = lt => lt.estimated?.time || lt.scheduledTime;
 const from = new PlaceInput($("f-from"), { id: "from", api: PLACES });
 const to = new PlaceInput($("f-to"), { id: "to", api: PLACES });
 const via = new PlaceInput($("f-via"), { id: "via", api: PLACES });
+const W = new Weights($("weights-groups"));
 
 $("swap").addEventListener("click", () => {
   const a = from.value, b = to.value, ta = from.input.value, tb = to.input.value;
@@ -115,6 +115,40 @@ $("filters-toggle").addEventListener("click", e => {
   e.currentTarget.setAttribute("aria-expanded", String(open));
   e.currentTarget.querySelector("span").textContent = open ? "Stäng resefilter" : "Anpassa resefilter";
   $("filters").hidden = !open;
+});
+$("weights-toggle").addEventListener("click", e => {
+  const open = e.currentTarget.getAttribute("aria-expanded") !== "true";
+  e.currentTarget.setAttribute("aria-expanded", String(open));
+  $("weights").hidden = !open;
+  document.body.classList.toggle("wmode", open);
+});
+function weightsCount() {
+  const n = W.count();
+  $("weights-count").hidden = !n;
+  $("weights-count").textContent = `${n} ändrade`;
+}
+let wTimer = null;
+W.onChange(() => {
+  weightsCount();
+  if (!$("export").hidden) showExport();
+  clearTimeout(wTimer);
+  if (state.from && state.to) wTimer = setTimeout(run, 450);
+});
+$("weights-reset").addEventListener("click", () => W.reset());
+function showExport() {
+  const f = readForm();
+  const extra = f.slack ? { transferSlack: f.slack } : {};
+  const { config, onlyReq } = W.toConfig(extra);
+  $("export-json").textContent = JSON.stringify(config, null, 2);
+  $("export-note").textContent = (Object.keys(config.routingDefaults).length ? "Klistra in under routingDefaults i config/router-config.json och starta om OTP (ingen ny graf behövs)." : "Inga ändrade värden att exportera.")
+    + (onlyReq.length ? ` Kan bara sättas per sökning: ${onlyReq.join(", ")}.` : "");
+  $("export").hidden = false;
+}
+$("weights-export").addEventListener("click", () => $("export").hidden ? showExport() : ($("export").hidden = true));
+$("export-copy").addEventListener("click", async e => {
+  try { await navigator.clipboard.writeText($("export-json").textContent); e.target.textContent = "Kopierat"; }
+  catch { e.target.textContent = "Markera och kopiera manuellt"; }
+  setTimeout(() => e.target.textContent = "Kopiera", 2000);
 });
 for (const r of document.querySelectorAll("input[name=prio]")) r.addEventListener("change", () => state.from && run());
 
@@ -140,10 +174,15 @@ function readForm() {
 
 function variables(s, page = {}) {
   const loc = v => ({ label: v.name, location: { coordinate: { latitude: v.lat, longitude: v.lon } } });
-  const vars = { from: loc(s.from), to: loc(s.to), dateTime: s.f.dateTime, first: PAGE, ...page };
-  if (page.before) { delete vars.first; vars.last = PAGE; }
-  if (s.f.modes.length && s.f.modes.length < ALL_MODES.length)
-    vars.modes = { transit: { transit: s.f.modes.flatMap(m => [m, ...(EXTRA_MODES[m] || [])]).map(mode => ({ mode })) } };
+  const n = W.page();
+  const vars = { from: loc(s.from), to: loc(s.to), dateTime: s.f.dateTime, first: n, ...page };
+  if (page.before) { delete vars.first; vars.last = n; }
+  const costs = W.modeCosts();
+  if ((s.f.modes.length && s.f.modes.length < ALL_MODES.length) || Object.keys(costs).length) {
+    const ms = s.f.modes.length ? s.f.modes : ALL_MODES;
+    vars.modes = { transit: { transit: ms.flatMap(m => [m, ...(EXTRA_MODES[m] || [])].map(mode =>
+      costs[m] != null ? { mode, cost: { reluctance: costs[m] } } : { mode })) } };
+  }
   const transfer = {};
   if (s.f.maxtr !== "") transfer.maximumTransfers = +s.f.maxtr;
   if (s.f.slack) transfer.slack = s.f.slack;
@@ -153,7 +192,7 @@ function variables(s, page = {}) {
   if (s.f.wheelchair) prefs.accessibility = { wheelchair: { enabled: true } };
   if (Object.keys(prefs).length) vars.prefs = prefs;
   if (s.via) vars.via = [{ visit: { label: s.via.name, coordinate: { latitude: s.via.lat, longitude: s.via.lon } } }];
-  return vars;
+  return W.apply(vars);
 }
 
 // ---------- sökning ----------
@@ -178,26 +217,28 @@ $("search").addEventListener("submit", async e => {
     const v = via.input.value.trim() ? await via.resolve() : null;
     if (!a || !b) { err.textContent = !a ? "Välj var du vill åka från." : "Välj vart du vill åka."; err.hidden = false; return; }
     state.from = a; state.to = b; state.via = v;
-    await run();
+    await run({ scroll: true });
   } catch (x) {
     err.textContent = x.message; err.hidden = false;
   } finally { btn.removeAttribute("aria-busy"); }
 });
 
-async function run() {
+async function run({ scroll = false } = {}) {
   state.f = readForm();
-  state.trips = []; state.open = null;
   $("results").hidden = false;
-  $("list").innerHTML = `<p class="loading">Söker resor …</p>`;
+  if (!state.trips.length) $("list").innerHTML = `<p class="loading">Söker resor …</p>`;
+  else $("list").style.opacity = ".5";
   syncUrl();
   try {
     const d = (await gql(QUERY, variables(state))).planConnection;
     state.page = d.pageInfo;
     state.trips = d.edges.map(e => e.node);
+    $("list").style.opacity = "";
     state.errors = d.routingErrors;
     render();
-    $("results").scrollIntoView({ behavior: "smooth", block: "start" });
+    if (scroll) $("results").scrollIntoView({ behavior: "smooth", block: "start" });
   } catch (x) {
+    state.trips = []; $("list").style.opacity = "";
     $("list").innerHTML = `<div class="empty">Sökningen misslyckades: ${esc(x.message)}</div>`;
     $("earlier").disabled = $("later").disabled = true;
   }
@@ -259,8 +300,9 @@ function tripHtml(t, key) {
         <span class="times">${timeHtml(first.start)}<span class="arrow" aria-hidden="true">→</span>${timeHtml(last.end)}</span>
         <span class="route" style="display:block">${esc(fromName)} → ${esc(toName)}</span>
         <span class="legs">${legsRow}${hasAlert ? `<span class="alertflag" title="Trafikinformation finns">${INFO_SVG}</span>` : ""}</span>
+        ${(t.systemNotices || []).map(n => `<span class="notice" title="${esc(n.text || "")}">Bortfiltrerad: ${esc(n.tag)}</span>`).join("")}
       </span>
-      <span><span class="dur">${durText(t.duration)}</span>${CHEV}</span>
+      <span><span class="dur">${durText(t.duration)}</span><span class="cost" title="Generaliserad kostnad (lägre är bättre)">kostnad ${t.generalizedCost?.toLocaleString("sv-SE") ?? "–"}</span>${CHEV}</span>
     </button>
   </article>`;
 }
@@ -395,6 +437,7 @@ function syncUrl() {
   if (f.maxtr !== "") p.set("byten", f.maxtr);
   if (f.slack) p.set("bytestid", f.slack);
   if (f.prio === "fewer") p.set("prio", "fewer");
+  W.toParams(p);
   history.replaceState(null, "", `?${p}`);
 }
 (function restore() {
@@ -414,6 +457,7 @@ function syncUrl() {
   if (p.get("bytestid")) $("slack").value = p.get("bytestid");
   if (p.get("prio") === "fewer") document.querySelector("input[name=prio][value=fewer]").checked = true;
   if (["modes", "stegfritt", "byten", "bytestid", "via"].some(k => p.get(k))) $("filters-toggle").click();
+  if (W.fromParams(p)) { weightsCount(); $("weights-toggle").click(); }
   if (a && b) { state.from = a; state.to = b; state.via = v; run(); }
 })();
 })();

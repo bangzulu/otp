@@ -34,7 +34,11 @@ Formulär, filter, resultatlista och detaljvy med karta är byggda efter SL:s re
 [bangzulu/typeahead](https://github.com/bangzulu/typeahead) (API på platsuppslag.fly.dev).
 `web/serve.py` serverar sidan och skickar `/otp/…` vidare till OTP. Byt OTP med `OTP_URL` och platsuppslag med `PLACES_URL`.
 Kartbakgrund: lägg `CARTO_KEY` i `.env` (gratis nyckel på carto.com/basemaps/apikey). Utan nyckel används OpenStreetMaps kartbilder.
-Sökningen ligger i adressfältet, så en sökning kan delas eller laddas om. Frågan finns i `web/plan.graphql`.
+Sökningen ligger i adressfältet, så en sökning kan delas eller laddas om.
+
+**Viktning (test)** under formuläret har reglage för OTP:s kostnadsparametrar: gång, väntan, byten, viktning per trafikslag,
+realtid och resultatfilter. Med en sökning gjord uppdateras resultatet direkt, och varje resa visar sin generaliserade kostnad.
+*Visa som router-config* ger de ändrade värdena som `routingDefaults`, färdiga att klistra in i `config/router-config.json`. Frågan finns i `web/plan.graphql`.
 
 Testa den deploybara imagen precis som den körs på NAS/Fly:
 

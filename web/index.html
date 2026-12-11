@@ -67,6 +67,25 @@
       </div>
     </div>
 
+    <button type="button" class="toggle" id="weights-toggle" aria-expanded="false" aria-controls="weights">
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>Viktning (test)</span><span class="count" id="weights-count" hidden></span>
+    </button>
+    <div class="weights" id="weights" hidden>
+      <p class="help">Ändra hur OTP väger tid, gång, väntan och byten mot varandra. Med en sökning gjord uppdateras resultatet direkt när du ändrar något.
+        Bara ändrade värden skickas, resten följer OTP:s standard (eller <code>routingDefaults</code> i router-config).</p>
+      <div id="weights-groups"></div>
+      <div class="wbuttons">
+        <button type="button" class="secondary" id="weights-reset">Återställ standard</button>
+        <button type="button" class="secondary" id="weights-export">Visa som router-config</button>
+      </div>
+      <div class="export" id="export" hidden>
+        <pre id="export-json"></pre>
+        <button type="button" class="secondary" id="export-copy">Kopiera</button>
+        <p class="help" id="export-note"></p>
+      </div>
+    </div>
+
     <div class="submit"><button type="submit" class="primary">Sök</button></div>
     <p class="formerror" id="formerror" role="alert" hidden></p>
   </form>
@@ -90,6 +109,7 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="typeahead.js"></script>
+<script src="weights.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

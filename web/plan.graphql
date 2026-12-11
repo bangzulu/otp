@@ -9,6 +9,8 @@ query Plan(
   $last: Int
   $after: String
   $before: String
+  $filter: PlanItineraryFilterInput
+  $searchWindow: Duration
 ) {
   planConnection(
     origin: $from
@@ -21,6 +23,8 @@ query Plan(
     last: $last
     after: $after
     before: $before
+    itineraryFilter: $filter
+    searchWindow: $searchWindow
     locale: "sv"
   ) {
     searchDateTime
@@ -33,6 +37,8 @@ query Plan(
         duration
         numberOfTransfers
         walkDistance
+        generalizedCost
+        systemNotices { tag text }
         legs {
           mode
           transitLeg
