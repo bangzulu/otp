@@ -1,0 +1,414 @@
+// Resesök mot OpenTripPlanner (GTFS GraphQL-API, planConnection) i SL-stil.
+"use strict";
+(async () => {
+const $ = id => document.getElementById(id);
+const TZ = "Europe/Stockholm";
+const cfg = await fetch("config.json").then(r => r.json()).catch(() => ({}));
+const OTP = (cfg.otp ?? "").replace(/\/$/, "");
+const PLACES = (cfg.places || "https://platsuppslag.fly.dev").replace(/\/$/, "");
+const QUERY = await fetch("plan.graphql").then(r => r.text());
+const PAGE = 5;
+
+// ---------- GraphQL ----------
+async function gql(query, variables) {
+  const r = await fetch(`${OTP}/otp/gtfs/v1`, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ query, variables }),
+  });
+  if (!r.ok) throw new Error(`OTP svarade ${r.status}`);
+  const d = await r.json();
+  if (d.errors?.length) throw new Error(d.errors.map(e => e.message).join("; "));
+  return d.data;
+}
+
+// status i toppfältet
+gql("{ __typename }").then(() => { $("otp-status").textContent = "OTP ansluten"; $("otp-status").className = "dot ok"; })
+  .catch(() => { $("otp-status").textContent = "OTP svarar inte – kör make serve"; $("otp-status").className = "dot bad"; });
+
+// ---------- tid ----------
+const fmtTime = new Intl.DateTimeFormat("sv-SE", { timeZone: TZ, hour: "2-digit", minute: "2-digit" });
+const fmtDay = new Intl.DateTimeFormat("sv-SE", { timeZone: TZ, weekday: "long", day: "numeric", month: "long" });
+const fmtYmd = new Intl.DateTimeFormat("sv-SE", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" });
+const hhmm = iso => fmtTime.format(new Date(iso));
+const ymd = d => fmtYmd.format(d);   // 2026-12-11
+function offset(d) {
+  const p = new Intl.DateTimeFormat("en-US", { timeZone: TZ, timeZoneName: "longOffset" }).formatToParts(d).find(x => x.type === "timeZoneName").value;
+  return p === "GMT" ? "+00:00" : p.replace("GMT", "");
+}
+const localIso = (date, time) => `${date}T${time}:00${offset(new Date(`${date}T${time}:00Z`))}`;
+function nowParts() {
+  const d = new Date();
+  return { date: ymd(d), time: fmtTime.format(d) };
+}
+function dayLabel(iso) {
+  const d = new Date(iso), today = ymd(new Date()), tomorrow = ymd(new Date(Date.now() + 864e5));
+  const k = ymd(d);
+  if (k === today) return "I dag";
+  if (k === tomorrow) return "I morgon";
+  const s = fmtDay.format(d);
+  return s[0].toUpperCase() + s.slice(1);
+}
+const mins = s => Math.max(1, Math.round(s / 60));
+function durText(s) {
+  const m = Math.round(s / 60);
+  if (m < 60) return `${m} min`;
+  return `${Math.floor(m / 60)} tim${m % 60 ? ` ${m % 60} min` : ""}`;
+}
+const distText = m => m >= 1000 ? `${(m / 1000).toLocaleString("sv-SE", { maximumFractionDigits: 1 })} km` : `${Math.round(m / 10) * 10} m`;
+
+// ---------- linjer och trafikslag ----------
+const BLUE_BUS = new Set(["1", "2", "3", "4", "6", "172", "173", "176", "177", "178", "179", "471", "474", "670", "676", "677"]);
+const LOKALBANA = { 12: "#778da7", 21: "#b76933", 25: "#00a6a6", 26: "#00a6a6", 27: "#a05ea8", 28: "#a05ea8", 29: "#a05ea8" };
+function lineInfo(leg) {
+  const n = String(leg.route?.shortName ?? ""), num = parseInt(n, 10), mode = leg.mode;
+  const railish = mode === "RAIL" || mode === "TRAM" || mode === "MONORAIL";
+  let bg = "#4c5157", fg = "#fff", icon = "?", name = "Linje";
+  if (mode === "SUBWAY") {
+    icon = "T"; name = "Tunnelbana";
+    bg = num === 13 || num === 14 ? "#d71d24" : num >= 17 && num <= 19 ? "#179d4d" : "#0071bc";
+  } else if (railish && LOKALBANA[num]) { icon = "L"; name = "Lokalbana"; bg = LOKALBANA[num]; }
+  else if (railish && (num === 30 || num === 31)) { icon = "L"; name = "Spårväg"; bg = "#f08a00"; fg = "#12151a"; }
+  else if (railish && (num === 7 || num === 22)) { icon = "L"; name = "Spårväg"; bg = "#878787"; }
+  else if (mode === "RAIL") { icon = "J"; name = num >= 40 && num <= 48 ? "Pendeltåg" : "Tåg"; bg = num >= 40 && num <= 48 ? "#e5559a" : "#4c5157"; }
+  else if (mode === "TRAM") { icon = "L"; name = "Spårväg"; bg = "#878787"; }
+  else if (mode === "FERRY") { icon = "≈"; name = "Båt"; bg = "#00868f"; }
+  else if (["BUS", "COACH", "TROLLEYBUS"].includes(mode)) { icon = "B"; name = "Buss"; bg = BLUE_BUS.has(n) ? "#0071bc" : "#d71920"; }
+  return { n, bg, fg, icon, name };
+}
+const badge = leg => {
+  const l = lineInfo(leg);
+  return `<span class="badge" title="${esc(l.name)} ${esc(l.n)}"><span class="mi" aria-hidden="true">${l.icon}</span><span class="line" style="--lc:${l.bg};--lt:${l.fg}">${esc(l.n)}</span></span>`;
+};
+const WALK_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="13.5" cy="3.8" r="2.2" fill="currentColor"/><path d="M12.6 8.2 10.4 15l-2.9 6.2M12.6 8.2l3 3.2 3.1 1M12.6 8.2l-3.4 1.9-1.6 3.6M11.3 13.2l3.1 3 1.2 5" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const INFO_SVG = `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3" fill="currentColor"/><path d="M12 10.5v6M12 7.2v.1" stroke="var(--page)" stroke-width="2.4" stroke-linecap="round"/></svg>`;
+const CHEV = `<svg class="chev" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+// Tid med realtid: ny tid i rött och tidtabellstiden överstruken när avvikelsen är minst en minut.
+function timeHtml(lt, { block = false } = {}) {
+  const sched = hhmm(lt.scheduledTime);
+  const est = lt.estimated?.time ? hhmm(lt.estimated.time) : null;
+  if (est && est !== sched) return `<span class="late">${est}</span><span class="sched${block ? " block" : ""}" aria-label="ordinarie tid ${sched}">${sched}</span>`;
+  return sched;
+}
+const realTime = lt => lt.estimated?.time || lt.scheduledTime;
+
+// ---------- formulär ----------
+const from = new PlaceInput($("f-from"), { id: "from", api: PLACES });
+const to = new PlaceInput($("f-to"), { id: "to", api: PLACES });
+const via = new PlaceInput($("f-via"), { id: "via", api: PLACES });
+
+$("swap").addEventListener("click", () => {
+  const a = from.value, b = to.value, ta = from.input.value, tb = to.input.value;
+  from.set(b); to.set(a);
+  if (!b) from.input.value = tb;
+  if (!a) to.input.value = ta;
+  from.updateClear(); to.updateClear();
+});
+
+const whenVal = () => document.querySelector("input[name=when]:checked").value;
+for (const r of document.querySelectorAll("input[name=when]")) r.addEventListener("change", () => {
+  $("datetime").hidden = whenVal() === "now";
+  if (!$("date").value) { const n = nowParts(); $("date").value = n.date; $("time").value = n.time; }
+});
+$("filters-toggle").addEventListener("click", e => {
+  const open = e.currentTarget.getAttribute("aria-expanded") !== "true";
+  e.currentTarget.setAttribute("aria-expanded", String(open));
+  e.currentTarget.querySelector("span").textContent = open ? "Stäng resefilter" : "Anpassa resefilter";
+  $("filters").hidden = !open;
+});
+for (const r of document.querySelectorAll("input[name=prio]")) r.addEventListener("change", () => state.from && run());
+
+const ALL_MODES = ["SUBWAY", "RAIL", "TRAM", "FERRY", "BUS"];
+const EXTRA_MODES = { RAIL: ["MONORAIL"], BUS: ["COACH", "TROLLEYBUS"], FERRY: [] };
+const checkedModes = () => [...document.querySelectorAll("input[name=mode]:checked")].map(i => i.value);
+
+function readForm() {
+  const when = whenVal();
+  let dateTime;
+  if (when === "now") dateTime = { earliestDeparture: localIso(...Object.values(nowParts())) };
+  else {
+    const iso = localIso($("date").value || nowParts().date, $("time").value || nowParts().time);
+    dateTime = when === "dep" ? { earliestDeparture: iso } : { latestArrival: iso };
+  }
+  return {
+    when, date: $("date").value, time: $("time").value, dateTime,
+    modes: checkedModes(), wheelchair: $("wheelchair").checked,
+    maxtr: $("maxtr").value, slack: $("slack").value,
+    prio: document.querySelector("input[name=prio]:checked").value,
+  };
+}
+
+function variables(s, page = {}) {
+  const loc = v => ({ label: v.name, location: { coordinate: { latitude: v.lat, longitude: v.lon } } });
+  const vars = { from: loc(s.from), to: loc(s.to), dateTime: s.f.dateTime, first: PAGE, ...page };
+  if (page.before) { delete vars.first; vars.last = PAGE; }
+  if (s.f.modes.length && s.f.modes.length < ALL_MODES.length)
+    vars.modes = { transit: { transit: s.f.modes.flatMap(m => [m, ...(EXTRA_MODES[m] || [])]).map(mode => ({ mode })) } };
+  const transfer = {};
+  if (s.f.maxtr !== "") transfer.maximumTransfers = +s.f.maxtr;
+  if (s.f.slack) transfer.slack = s.f.slack;
+  if (s.f.prio === "fewer") transfer.cost = 1200;
+  const prefs = {};
+  if (Object.keys(transfer).length) prefs.transit = { transfer };
+  if (s.f.wheelchair) prefs.accessibility = { wheelchair: { enabled: true } };
+  if (Object.keys(prefs).length) vars.prefs = prefs;
+  if (s.via) vars.via = [{ visit: { label: s.via.name, coordinate: { latitude: s.via.lat, longitude: s.via.lon } } }];
+  return vars;
+}
+
+// ---------- sökning ----------
+const state = { trips: [], page: null, open: null };
+const ERRORS = {
+  NO_TRANSIT_CONNECTION: "Vi hittade ingen resa med kollektivtrafik för din sökning.",
+  NO_TRANSIT_CONNECTION_IN_SEARCH_WINDOW: "Inga resor i det här tidsintervallet. Prova en annan tid.",
+  OUTSIDE_SERVICE_PERIOD: "Tidpunkten ligger utanför perioden som tidtabellen i grafen täcker.",
+  OUTSIDE_BOUNDS: "Platsen ligger utanför kartområdet.",
+  LOCATION_NOT_FOUND: "Platsen kunde inte kopplas till gatunätet.",
+  NO_STOPS_IN_RANGE: "Det finns inga hållplatser nära platsen.",
+  WALKING_BETTER_THAN_TRANSIT: "Det går fortare att gå hela vägen.",
+};
+
+$("search").addEventListener("submit", async e => {
+  e.preventDefault();
+  const err = $("formerror"); err.hidden = true;
+  const btn = e.submitter || document.querySelector(".primary");
+  btn.setAttribute("aria-busy", "true");
+  try {
+    const [a, b] = await Promise.all([from.resolve(), to.resolve()]);
+    const v = via.input.value.trim() ? await via.resolve() : null;
+    if (!a || !b) { err.textContent = !a ? "Välj var du vill åka från." : "Välj vart du vill åka."; err.hidden = false; return; }
+    state.from = a; state.to = b; state.via = v;
+    await run();
+  } catch (x) {
+    err.textContent = x.message; err.hidden = false;
+  } finally { btn.removeAttribute("aria-busy"); }
+});
+
+async function run() {
+  state.f = readForm();
+  state.trips = []; state.open = null;
+  $("results").hidden = false;
+  $("list").innerHTML = `<p class="loading">Söker resor …</p>`;
+  syncUrl();
+  try {
+    const d = (await gql(QUERY, variables(state))).planConnection;
+    state.page = d.pageInfo;
+    state.trips = d.edges.map(e => e.node);
+    state.errors = d.routingErrors;
+    render();
+    $("results").scrollIntoView({ behavior: "smooth", block: "start" });
+  } catch (x) {
+    $("list").innerHTML = `<div class="empty">Sökningen misslyckades: ${esc(x.message)}</div>`;
+    $("earlier").disabled = $("later").disabled = true;
+  }
+}
+
+const tripKey = t => t.legs.map(l => `${l.mode}${l.route?.shortName ?? ""}@${l.start.scheduledTime}`).join("|");
+async function more(dir) {
+  const btn = $(dir === "earlier" ? "earlier" : "later");
+  const page = dir === "earlier" ? { before: state.page.startCursor } : { after: state.page.endCursor };
+  btn.disabled = true;
+  try {
+    const d = (await gql(QUERY, variables(state, page))).planConnection;
+    const seen = new Set(state.trips.map(tripKey));
+    const fresh = d.edges.map(e => e.node).filter(t => !seen.has(tripKey(t)));
+    if (dir === "earlier") { state.trips = [...fresh, ...state.trips]; state.page.startCursor = d.pageInfo.startCursor; state.page.hasPreviousPage = d.pageInfo.hasPreviousPage; }
+    else { state.trips = [...state.trips, ...fresh]; state.page.endCursor = d.pageInfo.endCursor; state.page.hasNextPage = d.pageInfo.hasNextPage; }
+    render();
+  } finally { btn.disabled = false; render(); }
+}
+$("earlier").addEventListener("click", () => more("earlier"));
+$("later").addEventListener("click", () => more("later"));
+
+// ---------- resultatlista ----------
+function render() {
+  const list = $("list");
+  $("earlier").disabled = !state.page?.startCursor;
+  $("later").disabled = !state.page?.endCursor;
+  if (!state.trips.length) {
+    const msg = (state.errors || []).map(e => ERRORS[e.code] || e.description).filter(Boolean)[0] || "Vi hittade inga resor för din sökning.";
+    list.innerHTML = `<div class="empty">${esc(msg)}</div>`;
+    return;
+  }
+  const trips = [...state.trips].sort((a, b) => new Date(realTime(a.legs[0].start)) - new Date(realTime(b.legs[0].start)));
+  let lastDay = null, html = "";
+  trips.forEach((t, i) => {
+    const day = dayLabel(t.legs[0].start.scheduledTime);
+    if (day !== lastDay) { html += `<h2 class="day">${esc(day)}</h2>`; lastDay = day; }
+    html += tripHtml(t, tripKey(t));
+  });
+  list.innerHTML = html;
+  for (const el of list.querySelectorAll(".trip")) {
+    el.querySelector(".head").addEventListener("click", () => toggle(el, trips.find(t => tripKey(t) === el.dataset.key)));
+    if (el.dataset.key === state.open) toggle(el, trips.find(t => tripKey(t) === el.dataset.key), true);
+  }
+}
+
+function tripHtml(t, key) {
+  const first = t.legs[0], last = t.legs[t.legs.length - 1];
+  const transit = t.legs.filter(l => l.transitLeg);
+  const fromName = transit[0]?.from.name || first.from.name, toName = transit.at(-1)?.to.name || last.to.name;
+  const legsRow = t.legs.map(l => l.transitLeg ? badge(l)
+      : mins(l.duration) >= 2 || t.legs.length === 1 ? `<span class="walk" title="Gå ${distText(l.distance)}">${WALK_SVG}</span>` : "")
+    .filter(Boolean).join(`<span class="sep" aria-hidden="true">›</span>`);
+  const hasAlert = t.legs.some(l => l.alerts?.length);
+  const label = `${hhmm(realTime(first.start))} till ${hhmm(realTime(last.end))}, ${durText(t.duration)}, ${t.numberOfTransfers} byten`;
+  return `<article class="trip" data-key="${esc(key)}">
+    <button type="button" class="head" aria-expanded="false" aria-label="${esc(label)}">
+      <span>
+        <span class="times">${timeHtml(first.start)}<span class="arrow" aria-hidden="true">→</span>${timeHtml(last.end)}</span>
+        <span class="route" style="display:block">${esc(fromName)} → ${esc(toName)}</span>
+        <span class="legs">${legsRow}${hasAlert ? `<span class="alertflag" title="Trafikinformation finns">${INFO_SVG}</span>` : ""}</span>
+      </span>
+      <span><span class="dur">${durText(t.duration)}</span>${CHEV}</span>
+    </button>
+  </article>`;
+}
+
+// ---------- detaljvy ----------
+let map = null;
+function toggle(el, t, force = false) {
+  const wasOpen = el.classList.contains("open");
+  for (const o of document.querySelectorAll(".trip.open")) {
+    o.classList.remove("open"); o.querySelector(".head").setAttribute("aria-expanded", "false"); o.querySelector(".detail")?.remove();
+  }
+  if (map) { map.remove(); map = null; }
+  if (wasOpen && !force) { state.open = null; return; }
+  state.open = el.dataset.key;
+  el.classList.add("open");
+  el.querySelector(".head").setAttribute("aria-expanded", "true");
+  const d = document.createElement("div");
+  d.className = "detail";
+  d.innerHTML = `<div>${timelineHtml(t)}</div><div class="map" id="map" role="img" aria-label="Karta över resan"></div>`;
+  el.append(d);
+  drawMap(t);
+}
+
+function platform(place, leg) {
+  const p = place.stop?.platformCode;
+  if (!p) return "";
+  return `<span class="chip">${leg.mode === "RAIL" || leg.mode === "SUBWAY" || leg.mode === "TRAM" ? "Spår" : "Läge"} ${esc(p)}</span>`;
+}
+
+function timelineHtml(t) {
+  const items = [];
+  t.legs.forEach((l, i) => {
+    if (l.transitLeg) {
+      const li = lineInfo(l);
+      const stops = l.intermediatePlaces || [];
+      items.push(`<li class="leg" style="--lc:${li.bg}">
+        <span class="t">${timeHtml(l.start, { block: true })}</span><span class="bar"></span>
+        <div class="body">
+          <div class="stopname"><span>${esc(l.from.name)}</span>${badge(l)}</div>
+          <div class="meta">${platform(l.from, l)}</div>
+          <div class="desc">${esc(li.name)} ${esc(li.n)}${l.headsign ? ` mot ${esc(l.headsign)}` : ""}${l.route?.agency?.name ? ` <span style="color:var(--muted)">· ${esc(l.route.agency.name)}</span>` : ""}</div>
+          ${(l.alerts || []).map(a => `<div class="alert">${INFO_SVG}<div>${a.alertHeaderText ? `<strong>${esc(a.alertHeaderText)}</strong><br>` : ""}${esc(a.alertDescriptionText || "")}</div></div>`).join("")}
+          ${stops.length ? `<details class="stops"><summary>Visa ${stops.length} ${stops.length === 1 ? "hållplats" : "hållplatser"}</summary><ol>${
+            stops.map(s => `<li><span>${s.arrival ? timeHtml(s.arrival) : ""}</span><span>${esc(s.name)}</span></li>`).join("")}</ol></details>` : ""}
+        </div>
+      </li>
+      <li class="leg end" style="--lc:${li.bg}">
+        <span class="t">${timeHtml(l.end, { block: true })}</span><span class="bar"></span>
+        <div class="body"><div class="stopname"><span>${esc(l.to.name)}</span></div><div class="meta">${platform(l.to, l)}</div></div>
+      </li>`);
+    } else {
+      const firstLeg = i === 0;
+      items.push(`<li class="leg walking${firstLeg ? "" : " nodot"}">
+        <span class="t">${firstLeg ? timeHtml(l.start, { block: true }) : ""}</span><span class="bar"></span>
+        <div class="body">
+          ${firstLeg ? `<div class="stopname"><span>${esc(l.from.name)}</span></div>` : ""}
+          <div class="walkdesc"><span class="walk">${WALK_SVG}</span> Gå ${distText(l.distance)}, ca ${mins(l.duration)} min</div>
+        </div>
+      </li>`);
+      if (i === t.legs.length - 1) items.push(`<li class="leg end walking">
+        <span class="t">${timeHtml(l.end, { block: true })}</span><span class="bar"></span>
+        <div class="body"><div class="stopname"><span>${esc(l.to.name)}</span></div></div>
+      </li>`);
+    }
+  });
+  const walked = t.legs.filter(l => !l.transitLeg).reduce((s, l) => s + l.distance, 0);
+  return `<ol class="tl">${items.join("")}</ol>
+    <p class="summary">${durText(t.duration)} · ${t.numberOfTransfers === 0 ? "inga byten" : `${t.numberOfTransfers} ${t.numberOfTransfers === 1 ? "byte" : "byten"}`} · ${distText(walked)} gång</p>`;
+}
+
+// ---------- karta ----------
+function decode(str) {   // Google encoded polyline, precision 5
+  let i = 0, lat = 0, lon = 0; const pts = [];
+  while (i < str.length) {
+    for (const k of [0, 1]) {
+      let b, shift = 0, res = 0;
+      do { b = str.charCodeAt(i++) - 63; res |= (b & 31) << shift; shift += 5; } while (b >= 32);
+      const v = res & 1 ? ~(res >> 1) : res >> 1;
+      if (k === 0) lat += v; else lon += v;
+    }
+    pts.push([lat / 1e5, lon / 1e5]);
+  }
+  return pts;
+}
+function drawMap(t) {
+  if (!window.L) return;
+  const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+  map = L.map("map", { zoomControl: true, scrollWheelZoom: false, attributionControl: true });
+  L.tileLayer(`https://{s}.basemaps.cartocdn.com/${dark ? "dark_all" : "light_all"}/{z}/{x}/{y}{r}.png`, {
+    maxZoom: 19, subdomains: "abcd", attribution: "© OpenStreetMap, © CARTO",
+  }).addTo(map);
+  const bounds = [];
+  for (const l of t.legs) {
+    const pts = l.legGeometry?.points ? decode(l.legGeometry.points) : [[l.from.lat, l.from.lon], [l.to.lat, l.to.lon]];
+    bounds.push(...pts);
+    if (l.transitLeg) {
+      const c = lineInfo(l).bg;
+      L.polyline(pts, { color: c, weight: 6, opacity: .95 }).addTo(map);
+      for (const s of l.intermediatePlaces || []) L.circleMarker([s.lat, s.lon], { radius: 3, color: c, weight: 2, fillColor: "#fff", fillOpacity: 1 }).bindTooltip(s.name).addTo(map);
+      for (const p of [l.from, l.to]) L.circleMarker([p.lat, p.lon], { radius: 5, color: c, weight: 3, fillColor: "#fff", fillOpacity: 1 }).bindTooltip(p.name).addTo(map);
+    } else {
+      L.polyline(pts, { color: dark ? "#c1c2c6" : "#4c5157", weight: 4, dashArray: "2 8", lineCap: "round" }).addTo(map);
+    }
+  }
+  const label = (p, text) => L.marker([p.lat, p.lon], { icon: L.divIcon({ className: "", html: `<span class="mlabel">${text}</span>`, iconSize: [0, 0] }), keyboard: false }).addTo(map);
+  label(t.legs[0].from, "Start");
+  label(t.legs.at(-1).to, "Framme");
+  map.fitBounds(bounds, { padding: [28, 28] });
+}
+
+// ---------- URL ----------
+function enc(v) { return v ? `${v.lat.toFixed(5)},${v.lon.toFixed(5)},${v.label}` : null; }
+function dec(s) {
+  if (!s) return null;
+  const [lat, lon, ...rest] = s.split(","); const label = rest.join(",");
+  return { lat: +lat, lon: +lon, label, name: label.replace(/ \([^)]*\)$/, "") };
+}
+function syncUrl() {
+  const p = new URLSearchParams();
+  p.set("from", enc(state.from)); p.set("to", enc(state.to));
+  if (state.via) p.set("via", enc(state.via));
+  const f = state.f;
+  if (f.when !== "now") { p.set("when", f.when); p.set("date", f.date); p.set("time", f.time); }
+  if (f.modes.length < ALL_MODES.length) p.set("modes", f.modes.join(","));
+  if (f.wheelchair) p.set("stegfritt", "1");
+  if (f.maxtr !== "") p.set("byten", f.maxtr);
+  if (f.slack) p.set("bytestid", f.slack);
+  if (f.prio === "fewer") p.set("prio", "fewer");
+  history.replaceState(null, "", `?${p}`);
+}
+(function restore() {
+  const p = new URLSearchParams(location.search);
+  const a = dec(p.get("from")), b = dec(p.get("to")), v = dec(p.get("via"));
+  if (a) from.set(a);
+  if (b) to.set(b);
+  if (v) via.set(v);
+  if (p.get("when")) {
+    document.querySelector(`input[name=when][value=${p.get("when")}]`)?.click();
+    if (p.get("date")) $("date").value = p.get("date");
+    if (p.get("time")) $("time").value = p.get("time");
+  }
+  if (p.get("modes")) { const m = p.get("modes").split(","); for (const i of document.querySelectorAll("input[name=mode]")) i.checked = m.includes(i.value); }
+  $("wheelchair").checked = p.get("stegfritt") === "1";
+  if (p.get("byten")) $("maxtr").value = p.get("byten");
+  if (p.get("bytestid")) $("slack").value = p.get("bytestid");
+  if (p.get("prio") === "fewer") document.querySelector("input[name=prio][value=fewer]").checked = true;
+  if (["modes", "stegfritt", "byten", "bytestid", "via"].some(k => p.get(k))) $("filters-toggle").click();
+  if (a && b) { state.from = a; state.to = b; state.via = v; run(); }
+})();
+})();

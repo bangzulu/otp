@@ -10,11 +10,12 @@ IMAGE       ?= otp-sthlm:local
 BUILD_HEAP  ?= 8g
 SERVE_HEAP  ?= 5g
 PORT        ?= 8080
+WEB_PORT    ?= 8000
 RT          ?= 1
 
 WORK := $(CURDIR)/work
 
-.PHONY: all data graph router serve smoke image run-image clean print-%
+.PHONY: all data graph router serve web smoke image run-image clean print-%
 
 all: data graph
 
@@ -47,6 +48,10 @@ serve: router
 		-e TRAFIKLAB_RT_KEY \
 		-v "$(WORK):/var/opentripplanner" \
 		$(OTP_IMAGE) --load --serve
+
+## Resesöket (SL-stil) på http://localhost:$(WEB_PORT) – kör make serve i ett annat fönster
+web:
+	OTP_URL=http://localhost:$(PORT) WEB_PORT=$(WEB_PORT) python3 web/serve.py
 
 ## Röktest (utan realtid). SMOKE_IMAGE=<image> testar en färdig image i stället för work/
 smoke:

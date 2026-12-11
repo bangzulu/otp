@@ -23,6 +23,18 @@ make smoke                  # röktest: Skärholmen → T-Centralen i morgon 08:
 - Debug-UI: http://localhost:8080
 - GraphQL (GTFS-API): `POST /otp/gtfs/v1` (sökning: `planConnection`), GraphiQL: http://localhost:8080/graphiql
 
+### Resesök i SL-stil
+
+```bash
+make serve          # fönster 1: OTP
+make web            # fönster 2: http://localhost:8000
+```
+
+Formulär, filter, resultatlista och detaljvy med karta är byggda efter SL:s resesök. Platsuppslaget är
+[bangzulu/typeahead](https://github.com/bangzulu/typeahead) (API på platsuppslag.fly.dev).
+`web/serve.py` serverar sidan och skickar `/otp/…` vidare till OTP. Byt OTP med `OTP_URL` och platsuppslag med `PLACES_URL`.
+Sökningen ligger i adressfältet, så en sökning kan delas eller laddas om. Frågan finns i `web/plan.graphql`.
+
 Testa den deploybara imagen precis som den körs på NAS/Fly:
 
 ```bash

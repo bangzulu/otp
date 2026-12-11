@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Sök resa – OTP-test</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400..700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="topbar"><div class="in"><span>OpenTripPlanner · testmiljö</span><span id="otp-status" class="dot">Ansluter …</span></div></div>
+<header class="site"><div class="in">
+  <span class="logo" aria-hidden="true">OTP</span>
+  <nav aria-label="Huvudmeny"><a href="./" aria-current="page">Reseplanering</a></nav>
+</div></header>
+
+<main>
+<section class="hero"><div class="in">
+  <div class="tabs" role="tablist"><span role="tab" aria-selected="true" class="tab">Sök resa</span></div>
+  <form class="search" id="search" novalidate autocomplete="off">
+    <h1>Vart vill du åka?</h1>
+    <div class="fromto">
+      <div class="field" id="f-from"><label for="from">Från</label></div>
+      <button type="button" class="swap" id="swap" aria-label="Byt plats på Från och Till"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M7 4 3 8l4 4M3 8h14M17 12l4 4-4 4M21 16H7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <div class="field" id="f-to"><label for="to">Till</label></div>
+    </div>
+
+    <fieldset class="when">
+      <legend>När vill du åka?</legend>
+      <div class="radios">
+        <label class="radio"><input type="radio" name="when" value="now" checked><span>Åka nu</span></label>
+        <label class="radio"><input type="radio" name="when" value="dep"><span>Avgångstid</span></label>
+        <label class="radio"><input type="radio" name="when" value="arr"><span>Ankomsttid</span></label>
+      </div>
+      <div class="datetime" id="datetime" hidden>
+        <div class="field small"><label for="date">Datum</label><input type="date" id="date"></div>
+        <div class="field small"><label for="time">Tid</label><input type="time" id="time" step="60"></div>
+      </div>
+    </fieldset>
+
+    <button type="button" class="toggle" id="filters-toggle" aria-expanded="false" aria-controls="filters">
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>Anpassa resefilter</span>
+    </button>
+
+    <div class="filters" id="filters" hidden>
+      <fieldset>
+        <legend>Välj färdsätt</legend>
+        <div class="checks">
+          <label class="check"><input type="checkbox" name="mode" value="SUBWAY" checked><span>Tunnelbana</span></label>
+          <label class="check"><input type="checkbox" name="mode" value="RAIL" checked><span>Pendeltåg</span></label>
+          <label class="check"><input type="checkbox" name="mode" value="TRAM" checked><span>Spårvagn/lokalbana</span></label>
+          <label class="check"><input type="checkbox" name="mode" value="FERRY" checked><span>Båt</span></label>
+          <label class="check"><input type="checkbox" name="mode" value="BUS" checked><span>Buss</span></label>
+        </div>
+      </fieldset>
+      <label class="check"><input type="checkbox" id="wheelchair"><span>Resa utan trappor (stegfritt)</span></label>
+      <div class="grid3">
+        <div class="field" id="f-via"><label for="via">Res via</label></div>
+        <div class="field"><label for="maxtr">Byten</label>
+          <select id="maxtr"><option value="">Ingen gräns</option><option value="0">Inga byten</option><option value="1">Max 1 byte</option><option value="2">Max 2 byten</option><option value="3">Max 3 byten</option></select></div>
+        <div class="field"><label for="slack">Tid för byten</label>
+          <select id="slack"><option value="">Standard</option><option value="PT2M">Minst 2 min</option><option value="PT5M">Minst 5 min</option><option value="PT10M">Minst 10 min</option></select></div>
+      </div>
+    </div>
+
+    <div class="submit"><button type="submit" class="primary">Sök</button></div>
+    <p class="formerror" id="formerror" role="alert" hidden></p>
+  </form>
+</div></section>
+
+<section class="results" id="results" aria-live="polite" hidden><div class="in">
+  <fieldset class="prio">
+    <legend>Prioritera</legend>
+    <div class="radios">
+      <label class="radio"><input type="radio" name="prio" value="fast" checked><span>Snabbare resa</span></label>
+      <label class="radio"><input type="radio" name="prio" value="fewer"><span>Färre byten</span></label>
+    </div>
+  </fieldset>
+  <div class="pager top"><button type="button" class="link" id="earlier"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="m6 15 6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Tidigare resor</button></div>
+  <div id="list"></div>
+  <div class="pager"><button type="button" class="link" id="later"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Senare resor</button></div>
+</div></section>
+</main>
+
+<footer class="site"><div class="in">Resor från OpenTripPlanner (SL GTFS Regional + OpenStreetMap) · platsuppslag från platsuppslag.fly.dev</div></footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="typeahead.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,55 @@
+query Plan(
+  $from: PlanLabeledLocationInput!
+  $to: PlanLabeledLocationInput!
+  $dateTime: PlanDateTimeInput
+  $modes: PlanModesInput
+  $prefs: PlanPreferencesInput
+  $via: [PlanViaLocationInput!]
+  $first: Int
+  $last: Int
+  $after: String
+  $before: String
+) {
+  planConnection(
+    origin: $from
+    destination: $to
+    dateTime: $dateTime
+    modes: $modes
+    preferences: $prefs
+    via: $via
+    first: $first
+    last: $last
+    after: $after
+    before: $before
+    locale: "sv"
+  ) {
+    searchDateTime
+    routingErrors { code description }
+    pageInfo { startCursor endCursor hasPreviousPage hasNextPage }
+    edges {
+      node {
+        start
+        end
+        duration
+        numberOfTransfers
+        walkDistance
+        legs {
+          mode
+          transitLeg
+          realTime
+          headsign
+          duration
+          distance
+          start { scheduledTime estimated { time delay } }
+          end { scheduledTime estimated { time delay } }
+          from { name lat lon stop { gtfsId name platformCode } }
+          to { name lat lon stop { gtfsId name platformCode } }
+          route { gtfsId shortName longName color textColor mode agency { name } }
+          legGeometry { points }
+          alerts { id alertHeaderText alertDescriptionText }
+          intermediatePlaces { name lat lon arrival { scheduledTime estimated { time } } }
+        }
+      }
+    }
+  }
+}
