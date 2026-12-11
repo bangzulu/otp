@@ -16,7 +16,7 @@ const DEBUG_CFG = { OFF: "off", LIST_ALL: "list-all", LIMIT_TO_SEARCH_WINDOW: "l
 const GROUPS = [
   { name: "Gång", items: [
     { id: "walkReluctance", label: "Motvilja mot gång", help: "Hur mycket värre en minut gång är än en minut ombord. Högre värde ger kortare gångavstånd.",
-      min: 0.5, max: 10, step: 0.1, def: 2.0, fmt: times, req: "prefs.street.walk.reluctance", cfg: "walk.reluctance" },
+      min: 0.5, max: 10, step: 0.1, def: 2.5, fmt: times, req: "prefs.street.walk.reluctance", cfg: "walk.reluctance" },
     { id: "walkSpeed", label: "Gånghastighet", min: 0.6, max: 2.4, step: 0.05, def: 1.35,
       fmt: v => `${(+v).toFixed(2)} m/s (${(v * 3.6).toFixed(1)} km/h)`, req: "prefs.street.walk.speed", cfg: "walk.speed" },
     { id: "boardCost", label: "Kostnad per påstigning", help: "Fast tillägg för varje påstigning. Högre värde ger färre påstigningar, och därmed färre byten.",
@@ -26,7 +26,7 @@ const GROUPS = [
     { id: "waitReluctance", label: "Motvilja mot väntan", help: "Hur mycket värre en minut väntan på hållplats är än en minut ombord.",
       min: 0, max: 3, step: 0.1, def: 1.0, fmt: times, req: "prefs.transit.board.waitReluctance", cfg: "waitReluctance" },
     { id: "transferCost", label: "Straff per byte", help: "Läggs på för varje byte, ovanpå påstigningskostnaden. ”Färre byten” under Prioritera motsvarar 1 200 s.",
-      min: 0, max: 3600, step: 60, def: 0, fmt: secs, int: true, req: "prefs.transit.transfer.cost", cfg: "transferPenalty" },
+      min: 0, max: 3600, step: 60, def: 420, fmt: secs, int: true, req: "prefs.transit.transfer.cost", cfg: "transferPenalty" },
     { id: "maxAdd", type: "select", label: "Max extra byten", help: "Jämfört med den resa som har färst byten.",
       options: [["", "Standard"], ...[0, 1, 2, 3, 4, 5].map(n => [String(n), String(n)])], def: "", int: true,
       req: "prefs.transit.transfer.maximumAdditionalTransfers" },

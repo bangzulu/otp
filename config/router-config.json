@@ -1,5 +1,9 @@
 {
   "routingDefaults": {
+    "walk": {
+      "reluctance": 2.5
+    },
+    "transferPenalty": 420,
     "wheelchairAccessibility": {
       "trip": {
         "onlyConsiderAccessible": false,
