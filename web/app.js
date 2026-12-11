@@ -7,6 +7,17 @@ const cfg = await fetch("config.json").then(r => r.json()).catch(() => ({}));
 const OTP = (cfg.otp ?? "").replace(/\/$/, "");
 const PLACES = (cfg.places || "https://platsuppslag.fly.dev").replace(/\/$/, "");
 const QUERY = await fetch("plan.graphql").then(r => r.text());
+// Störningsmeddelanden som bara är avsedda för skyltar (config.json → hideAlerts) visas inte.
+const HIDE = (cfg.hideAlerts || []).map(r => ({
+  header: r.header ? new RegExp(r.header, "i") : null, text: r.text ? new RegExp(r.text, "i") : null }));
+const visibleAlerts = alerts => {
+  const seen = new Set();
+  return (alerts || []).filter(a => {
+    if (HIDE.some(r => (r.header || r.text) && (!r.header || r.header.test(a.alertHeaderText || "")) && (!r.text || r.text.test(a.alertDescriptionText || "")))) return false;
+    const k = `${a.alertHeaderText}|${a.alertDescriptionText}`;
+    return !seen.has(k) && seen.add(k);
+  });
+};
 
 // ---------- GraphQL ----------
 async function gql(query, variables) {
@@ -292,7 +303,7 @@ function tripHtml(t, key) {
   const legsRow = t.legs.map(l => l.transitLeg ? badge(l)
       : mins(l.duration) >= 2 || t.legs.length === 1 ? `<span class="walk" title="Gå ${distText(l.distance)}">${WALK_SVG}</span>` : "")
     .filter(Boolean).join(`<span class="sep" aria-hidden="true">›</span>`);
-  const hasAlert = t.legs.some(l => l.alerts?.length);
+  const hasAlert = t.legs.some(l => visibleAlerts(l.alerts).length);
   const label = `${hhmm(realTime(first.start))} till ${hhmm(realTime(last.end))}, ${durText(t.duration)}, ${t.numberOfTransfers} byten`;
   return `<article class="trip" data-key="${esc(key)}">
     <button type="button" class="head" aria-expanded="false" aria-label="${esc(label)}">
@@ -344,7 +355,7 @@ function timelineHtml(t) {
           <div class="stopname"><span>${esc(l.from.name)}</span>${badge(l)}</div>
           <div class="meta">${platform(l.from, l)}</div>
           <div class="desc">${esc(li.name)} ${esc(li.n)}${l.headsign ? ` mot ${esc(l.headsign)}` : ""}${l.route?.agency?.name ? ` <span style="color:var(--muted)">· ${esc(l.route.agency.name)}</span>` : ""}</div>
-          ${(l.alerts || []).map(a => `<div class="alert">${INFO_SVG}<div>${a.alertHeaderText ? `<strong>${esc(a.alertHeaderText)}</strong><br>` : ""}${esc(a.alertDescriptionText || "")}</div></div>`).join("")}
+          ${visibleAlerts(l.alerts).map(a => `<div class="alert">${INFO_SVG}<div>${a.alertHeaderText ? `<strong>${esc(a.alertHeaderText)}</strong><br>` : ""}${esc(a.alertDescriptionText || "")}</div></div>`).join("")}
           ${stops.length ? `<details class="stops"><summary>Visa ${stops.length} ${stops.length === 1 ? "hållplats" : "hållplatser"}</summary><ol>${
             stops.map(s => `<li><span>${s.arrival ? timeHtml(s.arrival) : ""}</span><span>${esc(s.name)}</span></li>`).join("")}</ol></details>` : ""}
         </div>

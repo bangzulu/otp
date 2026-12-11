@@ -27,7 +27,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def do_GET(self):
         if self.path.split("?")[0] == "/config.json":
-            body = json.dumps({"otp": "", "places": PLACES_URL, "cartoKey": CARTO_KEY}).encode()
+            with open(os.path.join(ROOT, "config.json"), encoding="utf-8") as f:
+                cfg = json.load(f)
+            cfg.update({"otp": "", "places": PLACES_URL, "cartoKey": CARTO_KEY})
+            body = json.dumps(cfg, ensure_ascii=False).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body)))

@@ -1,1 +1,10 @@
-{"otp": "", "places": "https://platsuppslag.fly.dev"}
+{
+  "otp": "",
+  "places": "https://platsuppslag.fly.dev",
+  "hideAlerts": [
+    {
+      "header": "^Skylt\\b.*trygghet",
+      "why": "Trygghetsmeddelanden som bara ska visas på skyltar"
+    }
+  ]
+}

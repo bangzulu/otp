@@ -36,6 +36,9 @@ Formulär, filter, resultatlista och detaljvy med karta är byggda efter SL:s re
 Kartbakgrund: lägg `CARTO_KEY` i `.env` (gratis nyckel på carto.com/basemaps/apikey). Utan nyckel används OpenStreetMaps kartbilder.
 Sökningen ligger i adressfältet, så en sökning kan delas eller laddas om.
 
+Störningsmeddelanden som bara är avsedda för skyltar filtreras bort med regler i `web/config.json` (`hideAlerts`).
+Varje regel är ett reguljärt uttryck mot rubriken (`header`) och/eller texten (`text`). Dubbletter inom samma delsträcka visas bara en gång.
+
 **Viktning (test)** under formuläret har reglage för OTP:s kostnadsparametrar: gång, väntan, byten, viktning per trafikslag,
 realtid och resultatfilter. Med en sökning gjord uppdateras resultatet direkt, och varje resa visar sin generaliserade kostnad.
 *Visa som router-config* ger de ändrade värdena som `routingDefaults`, färdiga att klistra in i `config/router-config.json`. Frågan finns i `web/plan.graphql`.
