@@ -6,5 +6,44 @@
       "header": "^Skylt\\b.*trygghet",
       "why": "Trygghetsmeddelanden som bara ska visas på skyltar"
     }
-  ]
+  ],
+  "alternatives": {
+    "_om": "Läget 'Olika vägar' (som Google): flera sökprofiler slås ihop, en rad per väg (linjekombination), sorterat på ankomst.",
+    "default": true,
+    "max": 8,
+    "perQuery": 12,
+    "searchWindow": "PT40M",
+    "similarity": 0.99,
+    "profiles": [
+      {
+        "name": "standard",
+        "prefs": {}
+      },
+      {
+        "name": "mindre gång",
+        "prefs": {
+          "street": {
+            "walk": {
+              "reluctance": 5
+            }
+          },
+          "transit": {
+            "transfer": {
+              "cost": 0
+            }
+          }
+        }
+      },
+      {
+        "name": "färre byten",
+        "prefs": {
+          "transit": {
+            "transfer": {
+              "cost": 1200
+            }
+          }
+        }
+      }
+    ]
+  }
 }

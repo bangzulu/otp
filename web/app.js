@@ -204,6 +204,11 @@ $("export-copy").addEventListener("click", async e => {
   setTimeout(() => e.target.textContent = "Kopiera", 2000);
 });
 for (const r of document.querySelectorAll("input[name=prio]")) r.addEventListener("change", () => state.from && run());
+const ALT = cfg.alternatives || null;
+if (ALT && ALT.default === false) document.querySelector("input[name=view][value=next]").checked = true;
+if (!ALT) document.querySelector(".view").hidden = true;
+for (const r of document.querySelectorAll("input[name=view]")) r.addEventListener("change", () => state.from && run());
+const viewVal = () => ALT ? document.querySelector("input[name=view]:checked").value : "next";
 
 const ALL_MODES = ["SUBWAY", "RAIL", "TRAM", "FERRY", "BUS"];
 const EXTRA_MODES = { RAIL: ["MONORAIL"], BUS: ["COACH", "TROLLEYBUS"], FERRY: [] };
@@ -222,6 +227,7 @@ function readForm() {
     modes: checkedModes(), wheelchair: $("wheelchair").checked,
     maxtr: $("maxtr").value, slack: $("slack").value,
     prio: document.querySelector("input[name=prio]:checked").value,
+    view: viewVal(),
   };
 }
 
@@ -278,6 +284,7 @@ $("search").addEventListener("submit", async e => {
 
 async function run({ scroll = false } = {}) {
   state.f = readForm();
+  if (state.f.view === "routes") return runRoutes({ scroll });
   $("results").hidden = false;
   if (!state.trips.length) $("list").innerHTML = `<p class="loading">Söker resor …</p>`;
   else $("list").style.opacity = ".5";
@@ -299,6 +306,7 @@ async function run({ scroll = false } = {}) {
 
 const tripKey = t => t.legs.map(l => `${l.mode}${l.route?.shortName ?? ""}@${l.start.scheduledTime}`).join("|");
 async function more(dir) {
+  if (state.f?.view === "routes") return moreRoutes(dir);
   const btn = $(dir === "earlier" ? "earlier" : "later");
   const page = dir === "earlier" ? { before: state.page.startCursor } : { after: state.page.endCursor };
   btn.disabled = true;
@@ -314,17 +322,75 @@ async function more(dir) {
 $("earlier").addEventListener("click", () => more("earlier"));
 $("later").addEventListener("click", () => more("later"));
 
+// ---------- läget "Olika vägar" (som Google) ----------
+// Flera sökprofiler (config.json → alternatives.profiles) körs parallellt och slås ihop.
+// En rad per väg (kombination av linjer), den med tidigast ankomst, sorterat på ankomst.
+const isObj = o => o && typeof o === "object" && !Array.isArray(o);
+const merge = (a, b) => { const o = { ...a }; for (const [k, v] of Object.entries(b || {})) o[k] = isObj(v) && isObj(o[k]) ? merge(o[k], v) : v; return o; };
+const routeSig = t => t.legs.filter(l => l.transitLeg).map(l => `${l.mode}:${l.route?.shortName ?? ""}`).join("+") || "gång";
+async function routesBatch(dateTime) {
+  const base = variables({ ...state, f: { ...state.f, dateTime } });
+  delete base.after; delete base.before; delete base.last;
+  base.first = ALT.perQuery || 12;
+  if (!base.searchWindow && ALT.searchWindow) base.searchWindow = ALT.searchWindow;
+  const sim = ALT.similarity ?? 0.99;
+  base.filter = merge({ groupSimilarityKeepOne: sim, groupSimilarityKeepThree: sim }, base.filter);
+  const res = await Promise.all((ALT.profiles || [{ prefs: {} }]).map(p =>
+    gql(QUERY, { ...base, prefs: merge(base.prefs, p.prefs) }).then(d => d.planConnection).catch(() => null)));
+  const ok = res.filter(Boolean);
+  if (!ok.length) throw new Error("Ingen av sökprofilerna gav svar");
+  const best = new Map();
+  for (const t of ok.flatMap(r => r.edges.map(e => e.node))) {
+    if ((t.systemNotices || []).length) continue;            // bortfiltrerade (felsökningsläget) visas inte här
+    const k = routeSig(t), cur = best.get(k);
+    if (!cur || realTime(t.legs.at(-1).end) < realTime(cur.legs.at(-1).end)) best.set(k, t);
+  }
+  const trips = [...best.values()].sort((a, b) => new Date(realTime(a.legs.at(-1).end)) - new Date(realTime(b.legs.at(-1).end)));
+  return { trips: trips.slice(0, ALT.max || 8), errors: ok.flatMap(r => r.routingErrors) };
+}
+async function runRoutes({ scroll }) {
+  $("results").hidden = false;
+  if (!state.trips.length) $("list").innerHTML = `<p class="loading">Söker resor …</p>`; else $("list").style.opacity = ".5";
+  syncUrl();
+  try {
+    const b = await routesBatch(state.f.dateTime);
+    state.trips = b.trips; state.errors = b.errors; state.page = null;
+    $("list").style.opacity = "";
+    render();
+    if (scroll) $("results").scrollIntoView({ behavior: "smooth", block: "start" });
+  } catch (x) {
+    state.trips = []; $("list").style.opacity = "";
+    $("list").innerHTML = `<div class="empty">Sökningen misslyckades: ${esc(x.message)}</div>`;
+  }
+}
+const isoPlus = (iso, min) => { const d = new Date(new Date(iso).getTime() + min * 60000); return localIso(ymd(d), fmtTime.format(d)); };
+async function moreRoutes(dir) {
+  const btn = $(dir === "earlier" ? "earlier" : "later");
+  btn.disabled = true;
+  try {
+    const starts = state.trips.map(t => realTime(t.legs[0].start)).sort();
+    const dateTime = dir === "later"
+      ? { earliestDeparture: isoPlus(starts.at(-1), 1) }
+      : { latestArrival: isoPlus(state.trips.map(t => realTime(t.legs.at(-1).end)).sort()[0], -1) };
+    const b = await routesBatch(dateTime);
+    const seen = new Set(state.trips.map(tripKey));
+    const fresh = b.trips.filter(t => !seen.has(tripKey(t)));
+    state.trips = dir === "later" ? [...state.trips, ...fresh] : [...fresh, ...state.trips];
+  } finally { btn.disabled = false; render(); }
+}
+
 // ---------- resultatlista ----------
 function render() {
   const list = $("list");
-  $("earlier").disabled = !state.page?.startCursor;
-  $("later").disabled = !state.page?.endCursor;
+  $("earlier").disabled = state.f?.view === "routes" ? !state.trips.length : !state.page?.startCursor;
+  $("later").disabled = state.f?.view === "routes" ? !state.trips.length : !state.page?.endCursor;
   if (!state.trips.length) {
     const msg = (state.errors || []).map(e => ERRORS[e.code] || e.description).filter(Boolean)[0] || "Vi hittade inga resor för din sökning.";
     list.innerHTML = `<div class="empty">${esc(msg)}</div>`;
     return;
   }
-  const trips = [...state.trips].sort((a, b) => new Date(realTime(a.legs[0].start)) - new Date(realTime(b.legs[0].start)));
+  const trips = state.f?.view === "routes" ? state.trips
+    : [...state.trips].sort((a, b) => new Date(realTime(a.legs[0].start)) - new Date(realTime(b.legs[0].start)));
   let lastDay = null, html = "";
   trips.forEach((t, i) => {
     const day = dayLabel(t.legs[0].start.scheduledTime);
@@ -518,6 +584,7 @@ function syncUrl() {
   if (f.maxtr !== "") p.set("byten", f.maxtr);
   if (f.slack) p.set("bytestid", f.slack);
   if (f.prio === "fewer") p.set("prio", "fewer");
+  if (ALT && f.view !== (ALT.default === false ? "next" : "routes")) p.set("visa", f.view);
   W.toParams(p);
   history.replaceState(null, "", `?${p}`);
 }
@@ -537,6 +604,7 @@ function syncUrl() {
   if (p.get("byten")) $("maxtr").value = p.get("byten");
   if (p.get("bytestid")) $("slack").value = p.get("bytestid");
   if (p.get("prio") === "fewer") document.querySelector("input[name=prio][value=fewer]").checked = true;
+  if (ALT && p.get("visa")) { const r = document.querySelector(`input[name=view][value=${p.get("visa")}]`); if (r) r.checked = true; }
   if (["modes", "stegfritt", "byten", "bytestid", "via"].some(k => p.get(k))) $("filters-toggle").click();
   if (W.fromParams(p)) { weightsCount(); $("weights-toggle").click(); }
   if (a && b) { state.from = a; state.to = b; state.via = v; run(); }

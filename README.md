@@ -45,6 +45,11 @@ Hissar och entréer visas vid den hållplats man kliver på eller av. Skyltar, u
 Om Deviations inte svarar används OTP:s egna meddelanden (GTFS-RT). Då filtreras meddelanden som bara är avsedda för skyltar bort med regler i `web/config.json` (`hideAlerts`).
 Varje regel är ett reguljärt uttryck mot rubriken (`header`) och/eller texten (`text`). Dubbletter inom samma delsträcka visas bara en gång.
 
+**Olika vägar (som Google):** standardläget i resultatlistan. Flera sökprofiler körs parallellt (standard, mindre gång,
+färre byten) och slås ihop till en rad per väg (linjekombination), sorterat på ankomsttid. Likhetsfiltren mildras så att
+varianter som delar en lång sträcka (t.ex. T13 + olika bussar) inte slås ihop. Allt styrs i `web/config.json` → `alternatives`
+(profiler, antal, sökfönster, likhetsgräns). *Nästa avgångar* ger OTP:s vanliga lista med samma väg upprepad.
+
 **Stegfritt:** SL:s GTFS saknar uppgift om rullstolsåtkomst för hållplatserna, så `routingDefaults.wheelchairAccessibility` i
 router-config släpper igenom okända hållplatser, turer och hissar med en kostnad (annars ger stegfritt inga resor alls).
 `transferRequests` i build-config beräknar även stegfria byten. Gångsträckorna visar hissar, rulltrappor, trappor och entréer

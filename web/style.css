@@ -151,6 +151,7 @@ body.wmode .cost{display:block}
 /* resultat */
 .results{padding:24px 0 64px}
 .prio{margin-bottom:8px}
+.prio.view{margin-bottom:4px}
 .pager{display:flex;justify-content:flex-end;margin:4px 0}
 .link{display:inline-flex;align-items:center;gap:4px;border:0;background:none;color:var(--link);font-weight:625;cursor:pointer;min-height:44px;padding:0 4px}
 .link:disabled{color:var(--muted);cursor:default;opacity:.6}
