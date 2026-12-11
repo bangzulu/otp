@@ -32,6 +32,8 @@ data: $(VENV)/bin/python
 ## Bygg graph.obj i work/
 graph:
 	cp config/build-config.json $(WORK)/
+	# Bygget behöver ingen realtid; realtidskonfigen kräver TRAFIKLAB_RT_KEY och stoppar annars bygget
+	cp config/router-config.static.json $(WORK)/router-config.json
 	docker run --rm \
 		-e JAVA_TOOL_OPTIONS=-Xmx$(BUILD_HEAP) \
 		-v "$(WORK):/var/opentripplanner" \
