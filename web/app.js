@@ -31,6 +31,36 @@ async function gql(query, variables) {
   return d.data;
 }
 
+// ---------- störningar från SL Deviations (via serve.py), reserv: OTP:s meddelanden ----------
+let DEV = null;   // null = inte tillgängligt → OTP:s meddelanden används
+async function loadDeviations() {
+  try {
+    const d = await fetch("api/deviations").then(r => r.json());
+    DEV = d.ok ? d.messages : null;
+  } catch { DEV = null; }
+}
+await loadDeviations();
+setInterval(loadDeviations, 60_000);
+const DEV_MODE = { SUBWAY: ["METRO"], RAIL: ["TRAIN"], MONORAIL: ["TRAIN"], TRAM: ["TRAM", "TRAIN"], BUS: ["BUS"], COACH: ["BUS"], TROLLEYBUS: ["BUS"], FERRY: ["SHIP", "FERRY"] };
+const normStop = s => String(s || "").toLowerCase().replace(/\s+(station|stn)$/, "").replace(/[^a-zåäöéü0-9]+/g, " ").trim();
+/** Meddelanden som gäller en delsträcka: linjens störningar på sträckan, och hissar/entréer där man kliver på eller av. */
+function legMessages(l) {
+  if (!l.transitLeg) return [];
+  if (DEV === null) return visibleAlerts(l.alerts).map(a => ({ category: "otp", header: a.alertHeaderText || "", details: a.alertDescriptionText || "" }));
+  const modes = DEV_MODE[l.mode] || [];
+  const line = String(l.route?.shortName ?? "");
+  const ends = new Set([normStop(l.from.name), normStop(l.to.name)]);
+  const all = new Set([...ends, ...(l.intermediatePlaces || []).map(p => normStop(p.name))]);
+  const onLine = d => d.lines.some(x => x.designation === line && modes.includes(x.mode));
+  return DEV.filter(d => {
+    if (d.category === "info") return false;
+    const stops = d.stops.map(normStop);
+    if (d.category === "access") return stops.some(x => ends.has(x));
+    return onLine(d) && (!stops.length || stops.some(x => all.has(x)));
+  }).map(d => d.category !== "access" ? d
+    : { ...d, at: d.stops.map(normStop).includes(normStop(l.from.name)) ? "from" : "to" }).sort((a, b) => (a.category === "access") - (b.category === "access") || b.importance - a.importance);
+}
+
 // status i toppfältet
 gql("{ __typename }").then(() => { $("otp-status").textContent = "OTP ansluten"; $("otp-status").className = "dot ok"; })
   .catch(() => { $("otp-status").textContent = "OTP svarar inte – kör make serve"; $("otp-status").className = "dot bad"; });
@@ -89,6 +119,9 @@ const badge = leg => {
   return `<span class="badge" title="${esc(l.name)} ${esc(l.n)}"><span class="mi" aria-hidden="true">${l.icon}</span><span class="line" style="--lc:${l.bg};--lt:${l.fg}">${esc(l.n)}</span></span>`;
 };
 const WALK_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="13.5" cy="3.8" r="2.2" fill="currentColor"/><path d="M12.6 8.2 10.4 15l-2.9 6.2M12.6 8.2l3 3.2 3.1 1M12.6 8.2l-3.4 1.9-1.6 3.6M11.3 13.2l3.1 3 1.2 5" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const WARN_SVG = `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 3 2 21h20L12 3z" fill="#f5b400" stroke="#12151a" stroke-width="1.2" stroke-linejoin="round"/><path d="M12 10v5M12 17.6v.1" stroke="#12151a" stroke-width="2.2" stroke-linecap="round"/></svg>`;
+const LIFT_SVG = `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3" fill="currentColor"/><path d="M9 7.5 7 10h4L9 7.5zM9 16.5 7 14h4l-2 2.5z" fill="var(--page)"/><path d="M14 6.5h4v11h-4z" fill="none" stroke="var(--page)" stroke-width="1.6"/></svg>`;
+const MSG_ICON = { traffic: WARN_SVG, access: LIFT_SVG };
 const INFO_SVG = `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3" fill="currentColor"/><path d="M12 10.5v6M12 7.2v.1" stroke="var(--page)" stroke-width="2.4" stroke-linecap="round"/></svg>`;
 const CHEV = `<svg class="chev" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -303,14 +336,17 @@ function tripHtml(t, key) {
   const legsRow = t.legs.map(l => l.transitLeg ? badge(l)
       : mins(l.duration) >= 2 || t.legs.length === 1 ? `<span class="walk" title="Gå ${distText(l.distance)}">${WALK_SVG}</span>` : "")
     .filter(Boolean).join(`<span class="sep" aria-hidden="true">›</span>`);
-  const hasAlert = t.legs.some(l => visibleAlerts(l.alerts).length);
+  const msgs = t.legs.flatMap(legMessages);
+  const flag = msgs.some(m => m.category === "traffic") ? ["traffic", "Störning på resan"]
+    : msgs.some(m => m.category === "access") ? ["access", "Avstängd hiss eller entré på resan"]
+    : msgs.length ? ["otp", "Trafikinformation finns"] : null;
   const label = `${hhmm(realTime(first.start))} till ${hhmm(realTime(last.end))}, ${durText(t.duration)}, ${t.numberOfTransfers} byten`;
   return `<article class="trip" data-key="${esc(key)}">
     <button type="button" class="head" aria-expanded="false" aria-label="${esc(label)}">
       <span>
         <span class="times">${timeHtml(first.start)}<span class="arrow" aria-hidden="true">→</span>${timeHtml(last.end)}</span>
         <span class="route" style="display:block">${esc(fromName)} → ${esc(toName)}</span>
-        <span class="legs">${legsRow}${hasAlert ? `<span class="alertflag" title="Trafikinformation finns">${INFO_SVG}</span>` : ""}</span>
+        <span class="legs">${legsRow}${flag ? `<span class="alertflag ${flag[0]}" title="${flag[1]}">${MSG_ICON[flag[0]] || INFO_SVG}<span class="sr">${flag[1]}</span></span>` : ""}</span>
         ${(t.systemNotices || []).map(n => `<span class="notice" title="${esc(n.text || "")}">Bortfiltrerad: ${esc(n.tag)}</span>`).join("")}
       </span>
       <span><span class="dur">${durText(t.duration)}</span><span class="cost" title="Generaliserad kostnad (lägre är bättre)">kostnad ${t.generalizedCost?.toLocaleString("sv-SE") ?? "–"}</span>${CHEV}</span>
@@ -343,6 +379,7 @@ function platform(place, leg) {
   return `<span class="chip">${leg.mode === "RAIL" || leg.mode === "SUBWAY" || leg.mode === "TRAM" ? "Spår" : "Läge"} ${esc(p)}</span>`;
 }
 
+const msgHtml = m => `<div class="alert ${m.category}">${MSG_ICON[m.category] || INFO_SVG}<div>${m.header ? `<strong>${esc(m.header)}</strong>` : ""}${m.details ? `<p>${esc(m.details).replace(/\n+/g, "<br>")}</p>` : ""}</div></div>`;
 function timelineHtml(t) {
   const items = [];
   t.legs.forEach((l, i) => {
@@ -355,14 +392,15 @@ function timelineHtml(t) {
           <div class="stopname"><span>${esc(l.from.name)}</span>${badge(l)}</div>
           <div class="meta">${platform(l.from, l)}</div>
           <div class="desc">${esc(li.name)} ${esc(li.n)}${l.headsign ? ` mot ${esc(l.headsign)}` : ""}${l.route?.agency?.name ? ` <span style="color:var(--muted)">· ${esc(l.route.agency.name)}</span>` : ""}</div>
-          ${visibleAlerts(l.alerts).map(a => `<div class="alert">${INFO_SVG}<div>${a.alertHeaderText ? `<strong>${esc(a.alertHeaderText)}</strong><br>` : ""}${esc(a.alertDescriptionText || "")}</div></div>`).join("")}
+          ${legMessages(l).filter(m => m.at !== "to").map(msgHtml).join("")}
           ${stops.length ? `<details class="stops"><summary>Visa ${stops.length} ${stops.length === 1 ? "hållplats" : "hållplatser"}</summary><ol>${
             stops.map(s => `<li><span>${s.arrival ? timeHtml(s.arrival) : ""}</span><span>${esc(s.name)}</span></li>`).join("")}</ol></details>` : ""}
         </div>
       </li>
       <li class="leg end" style="--lc:${li.bg}">
         <span class="t">${timeHtml(l.end, { block: true })}</span><span class="bar"></span>
-        <div class="body"><div class="stopname"><span>${esc(l.to.name)}</span></div><div class="meta">${platform(l.to, l)}</div></div>
+        <div class="body"><div class="stopname"><span>${esc(l.to.name)}</span></div><div class="meta">${platform(l.to, l)}</div>
+          ${legMessages(l).filter(m => m.at === "to").map(msgHtml).join("")}</div>
       </li>`);
     } else {
       const firstLeg = i === 0;

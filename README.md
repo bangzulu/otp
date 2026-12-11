@@ -36,7 +36,10 @@ Formulär, filter, resultatlista och detaljvy med karta är byggda efter SL:s re
 Kartbakgrund: lägg `CARTO_KEY` i `.env` (gratis nyckel på carto.com/basemaps/apikey). Utan nyckel används OpenStreetMaps kartbilder.
 Sökningen ligger i adressfältet, så en sökning kan delas eller laddas om.
 
-Störningsmeddelanden som bara är avsedda för skyltar filtreras bort med regler i `web/config.json` (`hideAlerts`).
+Störningar hämtas från SL Deviations (samma källa som sl.se/trafikläget och tabellen) via `web/serve.py`, högst ett anrop per minut.
+Ett meddelande visas på en delsträcka om det gäller linjen och, om det anger hållplatser, någon hållplats på sträckan.
+Hissar och entréer visas vid den hållplats man kliver på eller av. Skyltar, utrop, trygghet och halka visas inte.
+Om Deviations inte svarar används OTP:s egna meddelanden (GTFS-RT). Då filtreras meddelanden som bara är avsedda för skyltar bort med regler i `web/config.json` (`hideAlerts`).
 Varje regel är ett reguljärt uttryck mot rubriken (`header`) och/eller texten (`text`). Dubbletter inom samma delsträcka visas bara en gång.
 
 **Viktning (test)** under formuläret har reglage för OTP:s kostnadsparametrar: gång, väntan, byten, viktning per trafikslag,
