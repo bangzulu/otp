@@ -13,7 +13,10 @@ STATIC="$PWD/config/router-config.static.json:/var/opentripplanner/router-config
 if [[ -n "${SMOKE_IMAGE:-}" ]]; then
   args=(-v "$STATIC" "$SMOKE_IMAGE")
 else
-  args=(-v "$PWD/work:/var/opentripplanner" -v "$STATIC" "${OTP_IMAGE:?}")
+  # Docker Desktop (Mac) klarar inte fil-mount inuti en mountad katalog – kopiera in i stället.
+  # Kör `make serve` (eller `make router`) efteråt för att få tillbaka realtidskonfigen.
+  cp config/router-config.static.json work/router-config.json
+  args=(-v "$PWD/work:/var/opentripplanner" "${OTP_IMAGE:?}")
 fi
 
 docker rm -f "$NAME" >/dev/null 2>&1 || true
