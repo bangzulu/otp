@@ -16,6 +16,7 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 OTP_URL = os.environ.get("OTP_URL", "http://localhost:8080").rstrip("/")
 PLACES_URL = os.environ.get("PLACES_URL", "https://platsuppslag.fly.dev").rstrip("/")
 PORT = int(os.environ.get("WEB_PORT", "8000"))
+CARTO_KEY = os.environ.get("CARTO_KEY", "")
 HOST = os.environ.get("HOST", "127.0.0.1")
 
 
@@ -26,7 +27,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def do_GET(self):
         if self.path.split("?")[0] == "/config.json":
-            body = json.dumps({"otp": "", "places": PLACES_URL}).encode()
+            body = json.dumps({"otp": "", "places": PLACES_URL, "cartoKey": CARTO_KEY}).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body)))

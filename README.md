@@ -33,6 +33,7 @@ make web            # fönster 2: http://localhost:8000
 Formulär, filter, resultatlista och detaljvy med karta är byggda efter SL:s resesök. Platsuppslaget är
 [bangzulu/typeahead](https://github.com/bangzulu/typeahead) (API på platsuppslag.fly.dev).
 `web/serve.py` serverar sidan och skickar `/otp/…` vidare till OTP. Byt OTP med `OTP_URL` och platsuppslag med `PLACES_URL`.
+Kartbakgrund: lägg `CARTO_KEY` i `.env` (gratis nyckel på carto.com/basemaps/apikey). Utan nyckel används OpenStreetMaps kartbilder.
 Sökningen ligger i adressfältet, så en sökning kan delas eller laddas om. Frågan finns i `web/plan.graphql`.
 
 Testa den deploybara imagen precis som den körs på NAS/Fly:
