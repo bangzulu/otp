@@ -8,6 +8,7 @@
   --link:#006699;--cta:#2a6ead;--cta-ink:#fff;--focus:#006699;--sel:#1c4f7c;
   --chip:#e3e5e8;--alert-bg:#ebedef;--late:#c8102e;--ok:#2e7d32;
   --tab-off:#2a6ead;--tab-off-ink:#fff;
+  --bus:#12151a;--bus-ink:#fff;
   --font:"SL Gothic","Instrument Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
   --fs-body:clamp(13.92px, calc(13.2px + 0.1933vw), 15.66px);
   --lh-body:clamp(24px, calc(22.33px + 0.4444vw), 28px);
@@ -23,6 +24,7 @@
     --link:#92cff3;--cta:#29a3e0;--cta-ink:#12151a;--focus:#29a3e0;--sel:#0d405e;
     --chip:#2c333c;--alert-bg:#191d23;--late:#ff7a7f;--ok:#5cc28f;
     --tab-off:#0d405e;--tab-off-ink:#f1f2f3;
+    --bus:#f1f2f3;--bus-ink:#12151a;
   }
 }
 

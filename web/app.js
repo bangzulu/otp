@@ -57,7 +57,6 @@ function durText(s) {
 const distText = m => m >= 1000 ? `${(m / 1000).toLocaleString("sv-SE", { maximumFractionDigits: 1 })} km` : `${Math.round(m / 10) * 10} m`;
 
 // ---------- linjer och trafikslag ----------
-const BLUE_BUS = new Set(["1", "2", "3", "4", "6", "172", "173", "176", "177", "178", "179", "471", "474", "670", "676", "677"]);
 const LOKALBANA = { 12: "#778da7", 21: "#b76933", 25: "#00a6a6", 26: "#00a6a6", 27: "#a05ea8", 28: "#a05ea8", 29: "#a05ea8" };
 function lineInfo(leg) {
   const n = String(leg.route?.shortName ?? ""), num = parseInt(n, 10), mode = leg.mode;
@@ -72,7 +71,7 @@ function lineInfo(leg) {
   else if (mode === "RAIL") { icon = "J"; name = num >= 40 && num <= 48 ? "Pendeltåg" : "Tåg"; bg = num >= 40 && num <= 48 ? "#e5559a" : "#4c5157"; }
   else if (mode === "TRAM") { icon = "L"; name = "Spårväg"; bg = "#878787"; }
   else if (mode === "FERRY") { icon = "≈"; name = "Båt"; bg = "#00868f"; }
-  else if (["BUS", "COACH", "TROLLEYBUS"].includes(mode)) { icon = "B"; name = "Buss"; bg = BLUE_BUS.has(n) ? "#0071bc" : "#d71920"; }
+  else if (["BUS", "COACH", "TROLLEYBUS"].includes(mode)) { icon = "B"; name = "Buss"; bg = "var(--bus)"; fg = "var(--bus-ink)"; }
   return { n, bg, fg, icon, name };
 }
 const badge = leg => {
@@ -346,6 +345,8 @@ function decode(str) {   // Google encoded polyline, precision 5
   }
   return pts;
 }
+// CSS-variabler (t.ex. bussfärgen) behöver lösas upp till riktiga färger för kartan.
+const cssColor = c => c.startsWith("var(") ? getComputedStyle(document.documentElement).getPropertyValue(c.slice(4, -1)).trim() : c;
 function drawMap(t) {
   if (!window.L) return;
   const dark = matchMedia("(prefers-color-scheme: dark)").matches;
@@ -362,7 +363,7 @@ function drawMap(t) {
     const pts = l.legGeometry?.points ? decode(l.legGeometry.points) : [[l.from.lat, l.from.lon], [l.to.lat, l.to.lon]];
     bounds.push(...pts);
     if (l.transitLeg) {
-      const c = lineInfo(l).bg;
+      const c = cssColor(lineInfo(l).bg);
       L.polyline(pts, { color: c, weight: 6, opacity: .95 }).addTo(map);
       for (const s of l.intermediatePlaces || []) L.circleMarker([s.lat, s.lon], { radius: 3, color: c, weight: 2, fillColor: "#fff", fillOpacity: 1 }).bindTooltip(s.name).addTo(map);
       for (const p of [l.from, l.to]) L.circleMarker([p.lat, p.lon], { radius: 5, color: c, weight: 3, fillColor: "#fff", fillOpacity: 1 }).bindTooltip(p.name).addTo(map);
