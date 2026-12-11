@@ -16,6 +16,9 @@
       },
       "stairsReluctance": 25,
       "inaccessibleStreetReluctance": 25
+    },
+    "itineraryFilters": {
+      "nonTransitGeneralizedCostLimit": "2m + 1.1 t"
     }
   },
   "updaters": [

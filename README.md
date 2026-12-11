@@ -49,6 +49,9 @@ från OSM (t.ex. Stadshagen, där hissar och rulltrappor har SL:s referensnummer
 `scripts/fix_osm.py` körs i `make data` och rättar hisslinjer (`highway=elevator` på en way) vars punkter också är taggade
 som hissar. OTP hoppar annars över hela hissen, och då försvinner t.ex. Stadshagen ur stegfria resor.
 
+**Bara gång:** `itineraryFilters.nonTransitGeneralizedCostLimit` = `"2m + 1.1 t"` i router-config tar bort resor helt till fots
+när de är mer än 10 % (+2 min) "dyrare" än bästa kollektivtrafikresan (OTP:s standard är `1h + 2.0 t`). Gång vid byten påverkas inte.
+
 **Viktning (test)** under formuläret har reglage för OTP:s kostnadsparametrar: gång, väntan, byten, viktning per trafikslag,
 realtid och resultatfilter. Med en sökning gjord uppdateras resultatet direkt, och varje resa visar sin generaliserade kostnad.
 *Visa som router-config* ger de ändrade värdena som `routingDefaults`, färdiga att klistra in i `config/router-config.json`. Frågan finns i `web/plan.graphql`.
