@@ -25,14 +25,14 @@ const GROUPS = [
   { name: "Väntan och byten", items: [
     { id: "waitReluctance", label: "Motvilja mot väntan", help: "Hur mycket värre en minut väntan på hållplats är än en minut ombord.",
       min: 0, max: 3, step: 0.1, def: 1.0, fmt: times, req: "prefs.transit.board.waitReluctance", cfg: "waitReluctance" },
-    { id: "transferCost", label: "Straff per byte", help: "Läggs på för varje byte, ovanpå påstigningskostnaden. ”Färre byten” under Prioritera motsvarar 1 200 s.",
+    { id: "transferCost", label: "Straff per byte", help: "Läggs på för varje byte, ovanpå påstigningskostnaden. Påverkar vilka resor OTP hittar; själva rangordningen i listan styrs av ranking i config.json.",
       min: 0, max: 3600, step: 60, def: 420, fmt: secs, int: true, req: "prefs.transit.transfer.cost", cfg: "transferPenalty" },
     { id: "maxAdd", type: "select", label: "Max extra byten", help: "Jämfört med den resa som har färst byten.",
       options: [["", "Standard"], ...[0, 1, 2, 3, 4, 5].map(n => [String(n), String(n)])], def: "", int: true,
       req: "prefs.transit.transfer.maximumAdditionalTransfers" },
   ] },
   { name: "Trafikslag", help: "Multiplikator för tid ombord. Under 1× gynnar trafikslaget, över 1× missgynnar det.",
-    items: MODES.map(([m, label]) => ({ id: "rel" + m, label, mode: m, min: 0.5, max: 3, step: 0.05, def: 1, fmt: times, cfg: `transitReluctanceForMode.${m}` })) },
+    items: MODES.map(([m, label]) => ({ id: "rel" + m, label, mode: m, min: 0.5, max: 3, step: 0.05, def: m === "SUBWAY" ? 0.9 : 1, fmt: times, cfg: `transitReluctanceForMode.${m}` })) },
   { name: "Realtid", items: [
     { id: "ignoreRt", type: "check", label: "Ignorera realtid (sök bara på tidtabellen)", def: false,
       req: "prefs.transit.timetable.excludeRealTimeUpdates", cfg: "ignoreRealtimeUpdates" },

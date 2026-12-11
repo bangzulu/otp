@@ -8,9 +8,7 @@
     }
   ],
   "alternatives": {
-    "_om": "Läget 'Olika vägar' (som Google): flera sökprofiler slås ihop, en rad per väg (linjekombination), sorterat på ankomst.",
-    "default": true,
-    "max": 8,
+    "_om": "Kandidater: flera sökprofiler körs parallellt mot OTP. Resultatet rangordnas med 'ranking' och blandas.",
     "perQuery": 12,
     "searchWindow": "PT40M",
     "similarity": 0.99,
@@ -43,7 +41,44 @@
             }
           }
         }
+      },
+      {
+        "name": "spårtrafik",
+        "modeCost": {
+          "BUS": 1.4,
+          "COACH": 1.4,
+          "TROLLEYBUS": 1.4
+        }
       }
     ]
+  },
+  "ranking": {
+    "_om": "Poäng i minuter (lägre är bättre): restid per delsträcka × vikt (tunnelbana gynnas) + väntan vid byten + bytesstraff per par av trafikslag. Rangordning = poäng + departureDelayWeight × minuter till påstigning. Visas: bästa olika vägar (sträckor) inom routeSlackMinutes, minst minRoutes inom routeSlackMaxMinutes, + nextDepartures nästa avgångar för den bästa vägen.",
+    "modeWeight": {
+      "SUBWAY": 0.9,
+      "RAIL": 0.95,
+      "TRAM": 1.0,
+      "FERRY": 1.0,
+      "BUS": 1.05
+    },
+    "walkWeight": 1.3,
+    "waitWeight": 1.0,
+    "transferMinutes": {
+      "default": 6,
+      "SUBWAY-SUBWAY": 2,
+      "RAIL-SUBWAY": 4,
+      "RAIL-RAIL": 4,
+      "SUBWAY-TRAM": 4,
+      "RAIL-TRAM": 4,
+      "BUS-BUS": 8,
+      "BUS-*": 11
+    },
+    "routeSlackMinutes": 12,
+    "maxRoutes": 5,
+    "nextDepartures": 2,
+    "max": 8,
+    "departureDelayWeight": 0.5,
+    "minRoutes": 3,
+    "routeSlackMaxMinutes": 25
   }
 }

@@ -203,12 +203,7 @@ $("export-copy").addEventListener("click", async e => {
   catch { e.target.textContent = "Markera och kopiera manuellt"; }
   setTimeout(() => e.target.textContent = "Kopiera", 2000);
 });
-for (const r of document.querySelectorAll("input[name=prio]")) r.addEventListener("change", () => state.from && run());
-const ALT = cfg.alternatives || null;
-if (ALT && ALT.default === false) document.querySelector("input[name=view][value=next]").checked = true;
-if (!ALT) document.querySelector(".view").hidden = true;
-for (const r of document.querySelectorAll("input[name=view]")) r.addEventListener("change", () => state.from && run());
-const viewVal = () => ALT ? document.querySelector("input[name=view]:checked").value : "next";
+const ALT = cfg.alternatives || null;   // null → OTP:s vanliga lista (bläddring med cursor)
 
 const ALL_MODES = ["SUBWAY", "RAIL", "TRAM", "FERRY", "BUS"];
 const EXTRA_MODES = { RAIL: ["MONORAIL"], BUS: ["COACH", "TROLLEYBUS"], FERRY: [] };
@@ -226,8 +221,6 @@ function readForm() {
     when, date: $("date").value, time: $("time").value, dateTime,
     modes: checkedModes(), wheelchair: $("wheelchair").checked,
     maxtr: $("maxtr").value, slack: $("slack").value,
-    prio: document.querySelector("input[name=prio]:checked").value,
-    view: viewVal(),
   };
 }
 
@@ -245,7 +238,6 @@ function variables(s, page = {}) {
   const transfer = {};
   if (s.f.maxtr !== "") transfer.maximumTransfers = +s.f.maxtr;
   if (s.f.slack) transfer.slack = s.f.slack;
-  if (s.f.prio === "fewer") transfer.cost = 1200;
   const prefs = {};
   if (Object.keys(transfer).length) prefs.transit = { transfer };
   if (s.f.wheelchair) prefs.accessibility = { wheelchair: { enabled: true } };
@@ -284,7 +276,7 @@ $("search").addEventListener("submit", async e => {
 
 async function run({ scroll = false } = {}) {
   state.f = readForm();
-  if (state.f.view === "routes") return runRoutes({ scroll });
+  if (ALT) return runRoutes({ scroll });
   $("results").hidden = false;
   if (!state.trips.length) $("list").innerHTML = `<p class="loading">Söker resor …</p>`;
   else $("list").style.opacity = ".5";
@@ -306,7 +298,7 @@ async function run({ scroll = false } = {}) {
 
 const tripKey = t => t.legs.map(l => `${l.mode}${l.route?.shortName ?? ""}@${l.start.scheduledTime}`).join("|");
 async function more(dir) {
-  if (state.f?.view === "routes") return moreRoutes(dir);
+  if (ALT) return moreRoutes(dir);
   const btn = $(dir === "earlier" ? "earlier" : "later");
   const page = dir === "earlier" ? { before: state.page.startCursor } : { after: state.page.endCursor };
   btn.disabled = true;
@@ -323,11 +315,66 @@ $("earlier").addEventListener("click", () => more("earlier"));
 $("later").addEventListener("click", () => more("later"));
 
 // ---------- läget "Olika vägar" (som Google) ----------
-// Flera sökprofiler (config.json → alternatives.profiles) körs parallellt och slås ihop.
-// En rad per väg (kombination av linjer), den med tidigast ankomst, sorterat på ankomst.
+// Kandidater: flera sökprofiler (config.json → alternatives.profiles) körs parallellt mot OTP.
+// Rangordning (config.json → ranking): restid med vikt per trafikslag, gång och väntan, plus byten
+// med olika straff beroende på trafikslagen (t.ex. tunnelbana–tunnelbana billigt, buss–annat dyrt).
+// Blandning: de bästa olika vägarna inom en marginal + nästa avgångar för den bästa vägen.
 const isObj = o => o && typeof o === "object" && !Array.isArray(o);
 const merge = (a, b) => { const o = { ...a }; for (const [k, v] of Object.entries(b || {})) o[k] = isObj(v) && isObj(o[k]) ? merge(o[k], v) : v; return o; };
-const routeSig = t => t.legs.filter(l => l.transitLeg).map(l => `${l.mode}:${l.route?.shortName ?? ""}`).join("+") || "gång";
+const modeGroup = m => ({ MONORAIL: "RAIL", COACH: "BUS", TROLLEYBUS: "BUS" }[m] || m);
+// En "väg" = samma sträckor med samma trafikslag (17/18/19 Alvik–Gullmarsplan är samma väg; nästa avgångar)
+const routeSig = t => t.legs.filter(l => l.transitLeg).map(l => `${modeGroup(l.mode)}:${l.from.name}>${l.to.name}`).join("+") || "gång";
+const RK = merge({ modeWeight: {}, walkWeight: 1.3, waitWeight: 1, transferMinutes: { default: 6 },
+  routeSlackMinutes: 12, maxRoutes: 5, nextDepartures: 2, max: 8 }, cfg.ranking);
+const ms = iso => new Date(iso).getTime();
+function transferMin(a, b) {
+  const [x, y] = [modeGroup(a), modeGroup(b)].sort();
+  const T = RK.transferMinutes;
+  if (T[`${x}-${y}`] != null) return T[`${x}-${y}`];
+  if ((x === "BUS") !== (y === "BUS") && T["BUS-*"] != null) return T["BUS-*"];
+  return T.default ?? 6;
+}
+/** Poäng i minuter, lägre är bättre. Väntan före första påstigningen räknas inte. */
+function score(t) {
+  let sc = 0, prevTransit = null, prevEnd = null;
+  for (const l of t.legs) {
+    const start = ms(realTime(l.start)), end = ms(realTime(l.end)), min = (end - start) / 60000;
+    if (prevTransit && prevEnd != null && start > prevEnd)
+      sc += (start - prevEnd) / 60000 * RK.waitWeight;     // väntan vid byten (inte före första påstigningen)
+    if (l.transitLeg) {
+      sc += min * (RK.modeWeight[modeGroup(l.mode)] ?? 1);
+      if (prevTransit) sc += transferMin(prevTransit.mode, l.mode);
+      prevTransit = l;
+    } else sc += min * RK.walkWeight;
+    prevEnd = end;
+  }
+  return Math.round(sc * 10) / 10;
+}
+const boardTime = t => ms(realTime((t.legs.find(l => l.transitLeg) || t.legs[0]).start));
+function mix(cands) {
+  for (const t of cands) t._score = score(t);
+  // Rangordning = poäng + vikt × minuter till påstigning (räknat från tidigaste påstigning bland kandidaterna)
+  const t0 = Math.min(...cands.map(boardTime));
+  for (const t of cands) t._rank = t._score + (RK.departureDelayWeight ?? 0.5) * (boardTime(t) - t0) / 60000;
+  const bySig = new Map();
+  for (const t of cands) { const k = routeSig(t); (bySig.get(k) || bySig.set(k, []).get(k)).push(t); }
+  // bästa avgång per väg = lägst poäng, sedan tidigast ankomst
+  const best = [...bySig.values()].map(ts => ts.sort((a, b) => a._rank - b._rank)[0])
+    .sort((a, b) => a._rank - b._rank);
+  if (!best.length) return [];
+  const top = best[0];
+  // Alla vägar inom marginalen, och minst minRoutes vägar om de finns inom den större marginalen
+  let routes = best.filter(t => t._rank <= top._rank + RK.routeSlackMinutes);
+  if (routes.length < (RK.minRoutes ?? 3))
+    routes = best.filter(t => t._rank <= top._rank + (RK.routeSlackMaxMinutes ?? 25)).slice(0, RK.minRoutes ?? 3);
+  routes = routes.slice(0, RK.maxRoutes);
+  const pick = new Map(routes.map(t => [tripKey(t), t]));
+  const next = bySig.get(routeSig(top)).filter(t => ms(realTime(t.legs[0].start)) > ms(realTime(top.legs[0].start)))
+    .sort((a, b) => ms(realTime(a.legs[0].start)) - ms(realTime(b.legs[0].start))).slice(0, RK.nextDepartures);
+  for (const t of next) pick.set(tripKey(t), t);
+  return [...pick.values()].sort((a, b) => ms(realTime(a.legs[0].start)) - ms(realTime(b.legs[0].start))
+    || ms(realTime(a.legs.at(-1).end)) - ms(realTime(b.legs.at(-1).end))).slice(0, RK.max);
+}
 async function routesBatch(dateTime) {
   const base = variables({ ...state, f: { ...state.f, dateTime } });
   delete base.after; delete base.before; delete base.last;
@@ -335,18 +382,24 @@ async function routesBatch(dateTime) {
   if (!base.searchWindow && ALT.searchWindow) base.searchWindow = ALT.searchWindow;
   const sim = ALT.similarity ?? 0.99;
   base.filter = merge({ groupSimilarityKeepOne: sim, groupSimilarityKeepThree: sim }, base.filter);
+  const profileVars = p => {
+    const v = { ...base, prefs: merge(base.prefs, p.prefs) };
+    if (p.modeCost) {   // t.ex. "spårtrafik": bussar viktas ned i sökningen
+      const list = base.modes?.transit?.transit || ALL_MODES.flatMap(m => [m, ...(EXTRA_MODES[m] || [])]).map(mode => ({ mode }));
+      v.modes = { ...(base.modes || {}), transit: { transit: list.map(x => p.modeCost[x.mode] != null ? { ...x, cost: { reluctance: p.modeCost[x.mode] } } : x) } };
+    }
+    return v;
+  };
   const res = await Promise.all((ALT.profiles || [{ prefs: {} }]).map(p =>
-    gql(QUERY, { ...base, prefs: merge(base.prefs, p.prefs) }).then(d => d.planConnection).catch(() => null)));
+    gql(QUERY, profileVars(p)).then(d => d.planConnection).catch(() => null)));
   const ok = res.filter(Boolean);
   if (!ok.length) throw new Error("Ingen av sökprofilerna gav svar");
-  const best = new Map();
+  const cands = new Map();
   for (const t of ok.flatMap(r => r.edges.map(e => e.node))) {
     if ((t.systemNotices || []).length) continue;            // bortfiltrerade (felsökningsläget) visas inte här
-    const k = routeSig(t), cur = best.get(k);
-    if (!cur || realTime(t.legs.at(-1).end) < realTime(cur.legs.at(-1).end)) best.set(k, t);
+    if (!cands.has(tripKey(t))) cands.set(tripKey(t), t);
   }
-  const trips = [...best.values()].sort((a, b) => new Date(realTime(a.legs.at(-1).end)) - new Date(realTime(b.legs.at(-1).end)));
-  return { trips: trips.slice(0, ALT.max || 8), errors: ok.flatMap(r => r.routingErrors) };
+  return { trips: mix([...cands.values()]), errors: ok.flatMap(r => r.routingErrors) };
 }
 async function runRoutes({ scroll }) {
   $("results").hidden = false;
@@ -382,15 +435,14 @@ async function moreRoutes(dir) {
 // ---------- resultatlista ----------
 function render() {
   const list = $("list");
-  $("earlier").disabled = state.f?.view === "routes" ? !state.trips.length : !state.page?.startCursor;
-  $("later").disabled = state.f?.view === "routes" ? !state.trips.length : !state.page?.endCursor;
+  $("earlier").disabled = ALT ? !state.trips.length : !state.page?.startCursor;
+  $("later").disabled = ALT ? !state.trips.length : !state.page?.endCursor;
   if (!state.trips.length) {
     const msg = (state.errors || []).map(e => ERRORS[e.code] || e.description).filter(Boolean)[0] || "Vi hittade inga resor för din sökning.";
     list.innerHTML = `<div class="empty">${esc(msg)}</div>`;
     return;
   }
-  const trips = state.f?.view === "routes" ? state.trips
-    : [...state.trips].sort((a, b) => new Date(realTime(a.legs[0].start)) - new Date(realTime(b.legs[0].start)));
+  const trips = [...state.trips].sort((a, b) => new Date(realTime(a.legs[0].start)) - new Date(realTime(b.legs[0].start)));
   let lastDay = null, html = "";
   trips.forEach((t, i) => {
     const day = dayLabel(t.legs[0].start.scheduledTime);
@@ -424,7 +476,7 @@ function tripHtml(t, key) {
         <span class="legs">${legsRow}${flag ? `<span class="alertflag ${flag[0]}" title="${flag[1]}">${MSG_ICON[flag[0]] || INFO_SVG}<span class="sr">${flag[1]}</span></span>` : ""}</span>
         ${(t.systemNotices || []).map(n => `<span class="notice" title="${esc(n.text || "")}">Bortfiltrerad: ${esc(n.tag)}</span>`).join("")}
       </span>
-      <span><span class="dur">${durText(t.duration)}</span><span class="cost" title="Generaliserad kostnad (lägre är bättre)">kostnad ${t.generalizedCost?.toLocaleString("sv-SE") ?? "–"}</span>${CHEV}</span>
+      <span><span class="dur">${durText(t.duration)}</span><span class="cost" title="OTP:s generaliserade kostnad, och resesökets poäng (minuter, lägre är bättre)">kostnad ${t.generalizedCost?.toLocaleString("sv-SE") ?? "–"}${t._score != null ? ` · poäng ${String(t._score).replace(".", ",")}` : ""}</span>${CHEV}</span>
     </button>
   </article>`;
 }
@@ -583,8 +635,6 @@ function syncUrl() {
   if (f.wheelchair) p.set("stegfritt", "1");
   if (f.maxtr !== "") p.set("byten", f.maxtr);
   if (f.slack) p.set("bytestid", f.slack);
-  if (f.prio === "fewer") p.set("prio", "fewer");
-  if (ALT && f.view !== (ALT.default === false ? "next" : "routes")) p.set("visa", f.view);
   W.toParams(p);
   history.replaceState(null, "", `?${p}`);
 }
@@ -603,8 +653,6 @@ function syncUrl() {
   $("wheelchair").checked = p.get("stegfritt") === "1";
   if (p.get("byten")) $("maxtr").value = p.get("byten");
   if (p.get("bytestid")) $("slack").value = p.get("bytestid");
-  if (p.get("prio") === "fewer") document.querySelector("input[name=prio][value=fewer]").checked = true;
-  if (ALT && p.get("visa")) { const r = document.querySelector(`input[name=view][value=${p.get("visa")}]`); if (r) r.checked = true; }
   if (["modes", "stegfritt", "byten", "bytestid", "via"].some(k => p.get(k))) $("filters-toggle").click();
   if (W.fromParams(p)) { weightsCount(); $("weights-toggle").click(); }
   if (a && b) { state.from = a; state.to = b; state.via = v; run(); }
