@@ -16,7 +16,7 @@ RT          ?= 1
 WORK := $(CURDIR)/work
 VENV := $(CURDIR)/.venv
 
-.PHONY: all data graph router serve web smoke image run-image clean print-%
+.PHONY: all data graph check-graph router serve web smoke image run-image clean print-%
 
 all: data graph
 
@@ -48,8 +48,16 @@ else
 	cp config/router-config.json $(WORK)/router-config.json
 endif
 
+## Stoppa om grafen är äldre än datan (t.ex. om make graph misslyckats)
+check-graph:
+	@test -f $(WORK)/graph.obj || (echo "Ingen graf – kör make graph" && exit 1)
+	@stale=$$(find $(WORK)/stockholm.osm.pbf $(WORK)/sl-gtfs.zip config/build-config.json -newer $(WORK)/graph.obj 2>/dev/null); \
+	if [ -n "$$stale" ] && [ -z "$(FORCE)" ]; then \
+	  echo "Grafen ($$(date -r $(WORK)/graph.obj '+%Y-%m-%d %H:%M')) är äldre än:"; echo "$$stale" | sed 's/^/  /'; \
+	  echo "Kör make graph (eller FORCE=1 make serve för att köra ändå)."; exit 1; fi
+
 ## Starta OTP lokalt på http://localhost:$(PORT)
-serve: router
+serve: check-graph router
 	docker run --rm -it --name otp \
 		-p $(PORT):8080 \
 		-e JAVA_TOOL_OPTIONS=-Xmx$(SERVE_HEAP) \

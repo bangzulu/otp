@@ -61,8 +61,17 @@ function legMessages(l) {
     : { ...d, at: d.stops.map(normStop).includes(normStop(l.from.name)) ? "from" : "to" }).sort((a, b) => (a.category === "access") - (b.category === "access") || b.importance - a.importance);
 }
 
-// status i toppfältet
-gql("{ __typename }").then(() => { $("otp-status").textContent = "OTP ansluten"; $("otp-status").className = "dot ok"; })
+// status i toppfältet: ansluten, och när grafen byggdes (varning om datan är nyare än grafen)
+const statusInfo = await fetch("api/status").then(r => r.ok ? r.json() : null).catch(() => null);
+const graphText = () => {
+  if (!statusInfo?.graph) return "";
+  const t = new Date(statusInfo.graph * 1000).toLocaleString("sv-SE", { timeZone: TZ, day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  return statusInfo.stale?.length ? ` · graf ${t} – äldre än ${statusInfo.stale.join(" och ").toUpperCase()}, kör make graph` : ` · graf ${t}`;
+};
+gql("{ __typename }").then(() => {
+  $("otp-status").textContent = "OTP ansluten" + graphText();
+  $("otp-status").className = statusInfo?.stale?.length ? "dot bad" : "dot ok";
+})
   .catch(() => { $("otp-status").textContent = "OTP svarar inte – kör make serve"; $("otp-status").className = "dot bad"; });
 
 // ---------- tid ----------

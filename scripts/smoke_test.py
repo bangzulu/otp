@@ -66,3 +66,30 @@ for e in edges:
 if not transit:
     sys.exit("Inga resor med kollektivtrafik hittades – grafen saknar troligen GTFS.")
 print(f"OK: {len(transit)} resor med kollektivtrafik.")
+
+# Stegfritt via Stadshagen: hissarna 31660/31661 + 31671 måste finnas i grafen.
+# Faller om hissrättningen (scripts/fix_osm.py) eller wheelchairAccessibility i router-config saknas.
+WC = """
+{
+  planConnection(
+    origin: { location: { coordinate: { latitude: 59.33605, longitude: 18.0148 } } }
+    destination: { location: { coordinate: { latitude: 59.33166, longitude: 18.06169 } } }
+    dateTime: { earliestDeparture: "%s" }
+    preferences: { accessibility: { wheelchair: { enabled: true } } }
+    first: 5
+  ) {
+    edges { node { legs { transitLeg from { name } steps { feature { __typename } } } } }
+  }
+}
+""" % dep.isoformat()
+res = post(WC)
+if res.get("errors"):
+    sys.exit(f"GraphQL-fel (stegfritt): {json.dumps(res['errors'], ensure_ascii=False)}")
+via = [e for e in res["data"]["planConnection"]["edges"]
+       if any(l["transitLeg"] and l["from"]["name"] == "Stadshagen" for l in e["node"]["legs"])
+       and any((s.get("feature") or {}).get("__typename") == "ElevatorUse"
+               for l in e["node"]["legs"] for s in (l.get("steps") or []))]
+if not via:
+    sys.exit("Stegfritt Kellgrensgatan → T-Centralen går inte via Stadshagen med hiss – "
+             "kontrollera att make data körde fix_osm och att grafen är ombyggd.")
+print(f"OK: stegfritt via Stadshagen med hiss ({len(via)} resor).")

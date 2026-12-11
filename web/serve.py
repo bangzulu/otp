@@ -86,6 +86,18 @@ def _fetch_deviations():
     return _compact(json.loads(body))
 
 
+WORK = os.path.join(os.path.dirname(ROOT), "work")
+
+
+def graph_status():
+    """När grafen byggdes och om datan den bygger på är nyare (bygget har då inte körts eller misslyckats)."""
+    mt = lambda f: os.path.getmtime(os.path.join(WORK, f)) if os.path.exists(os.path.join(WORK, f)) else None
+    g = mt("graph.obj")
+    inputs = {"osm": mt("stockholm.osm.pbf"), "gtfs": mt("sl-gtfs.zip")}
+    newer = [k for k, v in inputs.items() if g and v and v > g]
+    return {"graph": g, "inputs": inputs, "stale": newer, "local": g is not None}
+
+
 def deviations():
     """Cachade meddelanden, eller None om källan inte gått att nå."""
     now = time.time()
@@ -113,6 +125,13 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 cfg = json.load(f)
             cfg.update({"otp": "", "places": PLACES_URL, "cartoKey": CARTO_KEY})
             body = json.dumps(cfg, ensure_ascii=False).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        elif self.path.split("?")[0] == "/api/status":
+            body = json.dumps(graph_status()).encode()
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body)))

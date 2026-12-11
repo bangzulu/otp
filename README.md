@@ -17,8 +17,11 @@ make data                   # SL-GTFS + OSM-utdrag för länet → work/
 make graph                  # bygger work/graph.obj
 make serve                  # http://localhost:8080 (med realtid)
 make serve RT=0             # utan realtid, sparar kvot
-make smoke                  # röktest: Skärholmen → T-Centralen i morgon 08:00
+make smoke                  # röktest: Skärholmen → T-Centralen, och stegfritt Kellgrensgatan → T-Centralen via Stadshagen
 ```
+
+`make serve` stoppar om grafen är äldre än OSM/GTFS/build-config (t.ex. om `make graph` misslyckats). Resesöket visar
+när grafen byggdes i toppfältet.
 
 - Debug-UI: http://localhost:8080
 - GraphQL (GTFS-API): `POST /otp/gtfs/v1` (sökning: `planConnection`), GraphiQL: http://localhost:8080/graphiql
