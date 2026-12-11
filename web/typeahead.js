@@ -39,6 +39,20 @@ const modeIcons = (modes = [], nearby = []) =>
 const typeTag = r => r.type === "poi" ? (r.category || "Plats") : r.type === "address" ? "Adress" : "Hållplats";
 const labelOf = r => r.hint ? `${r.name} (${r.hint})` : r.name;
 
+// Delad cache och senaste platser för alla fält på sidan
+const CACHE = new Map();
+const RECENT_KEY = "otp.senaste";
+const recent = () => { try { return JSON.parse(localStorage.getItem(RECENT_KEY)) || []; } catch { return []; } };
+function remember(r) {
+  try {
+    const list = [r, ...recent().filter(x => !(x.name === r.name && x.hint === r.hint))].slice(0, 6);
+    localStorage.setItem(RECENT_KEY, JSON.stringify(list));
+  } catch { /* privat läge e.d. */ }
+}
+// Väck platsuppslaget (Fly stänger det när det inte används; kallstart tar flera sekunder)
+let warm = null;
+const wake = api => warm ??= fetch(`${api}/api/health`, { cache: "no-store" }).catch(() => { warm = null; });
+
 class PlaceInput {
   /** @param {HTMLElement} field  .field-elementet (med <label for=id>) som komponenten läggs i */
   constructor(field, { id, api, placeholder = "", onChange = () => {} }) {
@@ -52,6 +66,7 @@ class PlaceInput {
       <ul role="listbox" id="${id}-lb" hidden></ul>
       <span class="sr" aria-live="polite"></span>`;
     field.append(wrap);
+    wake(api);
     this.input = wrap.querySelector("input");
     this.lb = wrap.querySelector("ul");
     this.clearBtn = wrap.querySelector(".clear");
@@ -63,7 +78,12 @@ class PlaceInput {
     });
     this.input.addEventListener("keydown", e => this.key(e));
     this.input.addEventListener("blur", () => setTimeout(() => this.close(), 120));
-    this.input.addEventListener("focus", () => { if (!this.value && this.input.value.trim()) this.search(); });
+    this.input.addEventListener("focus", () => {
+      wake(this.api);
+      if (this.value) { this.input.select(); return; }       // ifyllt: markera så att man kan skriva direkt
+      if (this.input.value.trim()) this.search(); else this.showRecent();
+    });
+    this.input.addEventListener("click", () => { if (!this.input.value.trim() && this.lb.hidden) this.showRecent(); });
     this.lb.addEventListener("mousedown", e => {
       const li = e.target.closest("li[data-i]");
       if (li) { e.preventDefault(); this.choose(this.items[+li.dataset.i]); }
@@ -76,9 +96,21 @@ class PlaceInput {
   }
 
   async fetch(q, limit = 8) {
+    const key = `${limit}|${q.trim().toLowerCase()}`;
+    if (CACHE.has(key)) return CACHE.get(key);
     const r = await fetch(`${this.api}/api/places?${new URLSearchParams({ q, limit })}`, { signal: this.ctrl?.signal });
     if (!r.ok) throw new Error(`platsuppslag ${r.status}`);
-    return (await r.json()).results || [];
+    const res = (await r.json()).results || [];
+    if (CACHE.size > 300) CACHE.clear();
+    CACHE.set(key, res);
+    return res;
+  }
+
+  showRecent() {
+    const items = recent();
+    if (!items.length) return;
+    this.items = items; this.active = -1; this.recentMode = true;
+    this.render("", null, "Senaste");
   }
 
   async search() {
@@ -86,24 +118,30 @@ class PlaceInput {
     if (!q.trim()) { this.items = []; this.close(); return; }
     this.ctrl?.abort(); this.ctrl = new AbortController();
     const seq = ++this.seq;
+    this.recentMode = false;
+    // Visa att något händer om svaret dröjer (t.ex. kallstart på Fly)
+    clearTimeout(this.waitTimer); clearTimeout(this.coldTimer);
+    this.waitTimer = setTimeout(() => { if (seq === this.seq) { this.items = []; this.render(q, "Söker …"); } }, 250);
+    this.coldTimer = setTimeout(() => { if (seq === this.seq) { this.items = []; this.render(q, "Startar platsuppslaget, det tar några sekunder …"); } }, 1500);
     try {
       const items = await this.fetch(q);
+      clearTimeout(this.waitTimer); clearTimeout(this.coldTimer);
       if (seq !== this.seq || q !== this.input.value) return;
       this.items = items; this.active = items.length ? 0 : -1;
       this.render(q);
       this.live.textContent = items.length ? `${items.length} förslag` : "Inga träffar";
     } catch (e) {
-      if (e.name !== "AbortError") { this.items = []; this.render(q, "Platsuppslaget svarar inte"); }
+      if (e.name !== "AbortError") { clearTimeout(this.waitTimer); clearTimeout(this.coldTimer); this.items = []; this.render(q, "Platsuppslaget svarar inte"); }
     }
   }
 
-  render(q, msg) {
-    this.lb.innerHTML = this.items.length
+  render(q, msg, heading) {
+    this.lb.innerHTML = (heading && this.items.length ? `<li class="none head" aria-hidden="true">${esc(heading)}</li>` : "") + (this.items.length
       ? this.items.map((r, i) => `<li role="option" id="${this.input.id}-o${i}" data-i="${i}" aria-selected="${i === this.active}">
           <span class="nm">${highlight(r.name, q)}${r.hint ? ` <span class="hint">(${esc(r.hint)})</span>` : ""}</span>
           <span class="modes" aria-hidden="true">${r.type === "stop" ? modeIcons(r.modes, r.nearbyModes) : `<span class="tag">${esc(typeTag(r))}</span>`}</span>
           <span class="sr">, ${r.type === "stop" ? (r.modes || []).map(m => MODE_LONG[m]).join(", ") : esc(typeTag(r))}</span></li>`).join("")
-      : `<li class="none" aria-disabled="true">${esc(msg || "Inga träffar")}</li>`;
+      : `<li class="none" aria-disabled="true">${esc(msg || "Inga träffar")}</li>`);
     this.lb.hidden = false;
     this.input.setAttribute("aria-expanded", "true");
     this.syncActive();
@@ -111,9 +149,9 @@ class PlaceInput {
 
   setActive(i) {
     this.active = i;
-    for (const li of this.lb.children) li.setAttribute("aria-selected", String(+li.dataset.i === i));
+    for (const li of this.lb.querySelectorAll("li[data-i]")) li.setAttribute("aria-selected", String(+li.dataset.i === i));
     this.syncActive();
-    this.lb.children[i]?.scrollIntoView({ block: "nearest" });
+    this.lb.querySelector(`li[data-i="${i}"]`)?.scrollIntoView({ block: "nearest" });
   }
   syncActive() {
     if (this.active >= 0) this.input.setAttribute("aria-activedescendant", `${this.input.id}-o${this.active}`);
@@ -134,6 +172,7 @@ class PlaceInput {
   }
 
   choose(r) {
+    remember({ name: r.name, hint: r.hint, type: r.type, modes: r.modes || [], nearbyModes: r.nearbyModes || [], category: r.category, lat: r.lat, lon: r.lon });
     this.set({ name: r.name, label: labelOf(r), lat: r.lat, lon: r.lon, type: r.type, modes: r.modes || [] });
     this.close();
   }

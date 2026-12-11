@@ -131,6 +131,7 @@ body.wmode .cost{display:block}
 .ta li{display:flex;align-items:center;gap:12px;padding:8px 12px;min-height:44px;cursor:pointer}
 .ta li[aria-selected=true]{background:var(--sel);color:#fff}
 .ta li.none{color:var(--muted);cursor:default}
+.ta li.head{min-height:32px;font-size:12.5px;font-weight:625;text-transform:uppercase;letter-spacing:.04em}
 .ta .nm{flex:1}.ta mark{background:none;color:inherit;font-weight:625}
 .ta .hint{font-weight:450}
 .ta .tag{font-size:12px;font-weight:625;border:1px solid currentColor;border-radius:var(--r);padding:0 6px;opacity:.85;white-space:nowrap}
