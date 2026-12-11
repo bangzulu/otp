@@ -27,10 +27,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Installera osmium och pyosmium
+      - name: Installera osmium
         run: |
           sudo apt-get update -q && sudo apt-get install -y -q osmium-tool
-          pip install osmium
 
       - name: Hämta data
         run: make data FORCE=1

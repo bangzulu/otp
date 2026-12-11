@@ -9,7 +9,7 @@ data (Trafiklab + Geofabrik) → graf (work/graph.obj) → image (OTP + graf) �
 
 ## Lokalt på Macen
 
-Krav: Docker Desktop (ge den minst 10 GB RAM under Settings → Resources), `brew install osmium-tool`, `pip3 install osmium`, python3.
+Krav: Docker Desktop (ge den minst 10 GB RAM under Settings → Resources), `brew install osmium-tool`, python3 (`make data` skapar själv en `.venv` med pyosmium).
 
 ```bash
 cp .env.example .env        # fyll i TRAFIKLAB_STATIC_KEY och TRAFIKLAB_RT_KEY

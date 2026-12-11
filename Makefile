@@ -14,14 +14,20 @@ WEB_PORT    ?= 8000
 RT          ?= 1
 
 WORK := $(CURDIR)/work
+VENV := $(CURDIR)/.venv
 
 .PHONY: all data graph router serve web smoke image run-image clean print-%
 
 all: data graph
 
-## Hämta SL-GTFS + klipp ut OSM för Stockholms län till work/
-data:
-	scripts/fetch-data.sh
+## Egen Python-miljö med pyosmium (för scripts/fix_osm.py), skapas första gången
+$(VENV)/bin/python:
+	python3 -m venv $(VENV)
+	$(VENV)/bin/pip install -q --upgrade pip osmium
+
+## Hämta SL-GTFS + klipp ut och rätta OSM för Stockholms län till work/
+data: $(VENV)/bin/python
+	PYTHON=$(VENV)/bin/python scripts/fetch-data.sh
 
 ## Bygg graph.obj i work/
 graph:
