@@ -9,7 +9,7 @@ data (Trafiklab + Geofabrik) → graf (work/graph.obj) → image (OTP + graf) �
 
 ## Lokalt på Macen
 
-Krav: Docker Desktop (ge den minst 10 GB RAM under Settings → Resources), `brew install osmium-tool`, python3.
+Krav: Docker Desktop (ge den minst 10 GB RAM under Settings → Resources), `brew install osmium-tool`, `pip3 install osmium`, python3.
 
 ```bash
 cp .env.example .env        # fyll i TRAFIKLAB_STATIC_KEY och TRAFIKLAB_RT_KEY
@@ -46,6 +46,8 @@ Varje regel är ett reguljärt uttryck mot rubriken (`header`) och/eller texten 
 router-config släpper igenom okända hållplatser, turer och hissar med en kostnad (annars ger stegfritt inga resor alls).
 `transferRequests` i build-config beräknar även stegfria byten. Gångsträckorna visar hissar, rulltrappor, trappor och entréer
 från OSM (t.ex. Stadshagen, där hissar och rulltrappor har SL:s referensnummer).
+`scripts/fix_osm.py` körs i `make data` och rättar hisslinjer (`highway=elevator` på en way) vars punkter också är taggade
+som hissar. OTP hoppar annars över hela hissen, och då försvinner t.ex. Stadshagen ur stegfria resor.
 
 **Viktning (test)** under formuläret har reglage för OTP:s kostnadsparametrar: gång, väntan, byten, viktning per trafikslag,
 realtid och resultatfilter. Med en sökning gjord uppdateras resultatet direkt, och varje resa visar sin generaliserade kostnad.

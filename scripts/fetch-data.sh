@@ -43,6 +43,14 @@ fi
 
 echo "Klipper ut Stockholms län ($OSM_BBOX)…"
 osmium extract --bbox "$OSM_BBOX" --strategy complete_ways --overwrite \
-  -o work/stockholm.osm.pbf "$pbf"
+  -o cache/stockholm-raw.osm.pbf "$pbf"
+
+# Rätta taggning som OTP tolkar fel (hisspunkter på hisslinjer, t.ex. Stadshagen), se scripts/fix_osm.py
+if python3 -c "import osmium" 2>/dev/null; then
+  python3 scripts/fix_osm.py cache/stockholm-raw.osm.pbf work/stockholm.osm.pbf
+else
+  echo "VARNING: pyosmium saknas (pip3 install osmium) – OSM används orättad, stegfritt kan missa hissar."
+  cp cache/stockholm-raw.osm.pbf work/stockholm.osm.pbf
+fi
 
 ls -lh work/sl-gtfs.zip work/stockholm.osm.pbf
