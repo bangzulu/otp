@@ -42,6 +42,11 @@ Hissar och entréer visas vid den hållplats man kliver på eller av. Skyltar, u
 Om Deviations inte svarar används OTP:s egna meddelanden (GTFS-RT). Då filtreras meddelanden som bara är avsedda för skyltar bort med regler i `web/config.json` (`hideAlerts`).
 Varje regel är ett reguljärt uttryck mot rubriken (`header`) och/eller texten (`text`). Dubbletter inom samma delsträcka visas bara en gång.
 
+**Stegfritt:** SL:s GTFS saknar uppgift om rullstolsåtkomst för hållplatserna, så `routingDefaults.wheelchairAccessibility` i
+router-config släpper igenom okända hållplatser, turer och hissar med en kostnad (annars ger stegfritt inga resor alls).
+`transferRequests` i build-config beräknar även stegfria byten. Gångsträckorna visar hissar, rulltrappor, trappor och entréer
+från OSM (t.ex. Stadshagen, där hissar och rulltrappor har SL:s referensnummer).
+
 **Viktning (test)** under formuläret har reglage för OTP:s kostnadsparametrar: gång, väntan, byten, viktning per trafikslag,
 realtid och resultatfilter. Med en sökning gjord uppdateras resultatet direkt, och varje resa visar sin generaliserade kostnad.
 *Visa som router-config* ger de ändrade värdena som `routingDefaults`, färdiga att klistra in i `config/router-config.json`. Frågan finns i `web/plan.graphql`.

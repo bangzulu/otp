@@ -2,9 +2,26 @@
   "transitServiceStart": "-P2D",
   "transitServiceEnd": "P45D",
   "transitFeeds": [
-    { "type": "gtfs", "feedId": "sl", "source": "sl-gtfs.zip" }
+    {
+      "type": "gtfs",
+      "feedId": "sl",
+      "source": "sl-gtfs.zip"
+    }
   ],
   "osm": [
-    { "source": "stockholm.osm.pbf" }
+    {
+      "source": "stockholm.osm.pbf"
+    }
+  ],
+  "transferRequests": [
+    {
+      "modes": "WALK"
+    },
+    {
+      "modes": "WALK",
+      "wheelchairAccessibility": {
+        "enabled": true
+      }
+    }
   ]
 }

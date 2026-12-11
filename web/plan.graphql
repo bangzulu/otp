@@ -53,6 +53,18 @@ query Plan(
           route { gtfsId shortName longName color textColor mode agency { name } }
           legGeometry { points }
           alerts { id alertHeaderText alertDescriptionText }
+          steps {
+            relativeDirection
+            streetName
+            distance
+            feature {
+              __typename
+              ... on ElevatorUse { from { name level } to { name level } verticalDirection }
+              ... on EscalatorUse { from { name level } to { name level } verticalDirection }
+              ... on StairsUse { from { name level } to { name level } verticalDirection }
+              ... on Entrance { name publicCode wheelchairAccessible }
+            }
+          }
           intermediatePlaces { name lat lon arrival { scheduledTime estimated { time } } }
         }
       }

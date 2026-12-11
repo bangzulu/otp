@@ -195,6 +195,11 @@ body.wmode .cost{display:block}
 .alert{display:flex;gap:10px;background:var(--alert-bg);border-radius:var(--r);padding:10px 12px;margin:8px 0;font-size:var(--fs-small);line-height:1.5}
 .alert svg{flex:none;margin-top:2px}
 .alert p{margin:2px 0 0}
+.feat{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:4px;font-size:var(--fs-small)}
+.feat li{display:flex;gap:8px;align-items:center}
+.feat li span{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:4px;background:var(--chip);font-size:13px;flex:none}
+.feat li.lift span{background:var(--cta);color:var(--cta-ink)}
+.feat li.stairs{color:var(--text)}
 .alert.traffic{border-left:4px solid #f5b400}
 .alert.access{border-left:4px solid var(--muted)}
 .stops summary{color:var(--link);font-weight:625;cursor:pointer;min-height:36px;display:flex;align-items:center;gap:6px;font-size:var(--fs-small)}

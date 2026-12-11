@@ -379,6 +379,28 @@ function platform(place, leg) {
   return `<span class="chip">${leg.mode === "RAIL" || leg.mode === "SUBWAY" || leg.mode === "TRAM" ? "Spår" : "Läge"} ${esc(p)}</span>`;
 }
 
+// Hissar, rulltrappor, trappor och entréer längs en gångsträcka (från OSM via OTP).
+const lvl = l => l ? String(l.name ?? l.level).replace(/^-/, "−") : "";
+function walkFeatures(l) {
+  const out = [];
+  for (const s of l.steps || []) {
+    const f = s.feature;
+    if (!f) continue;
+    const dir = f.verticalDirection === "UP" ? " upp" : f.verticalDirection === "DOWN" ? " ned" : "";
+    const lv = f.from && f.to ? ` från plan ${lvl(f.from)} till ${lvl(f.to)}` : "";
+    if (f.__typename === "ElevatorUse") out.push(["lift", `Hiss${dir}${lv}`]);
+    else if (f.__typename === "EscalatorUse") out.push(["escalator", `Rulltrappa${dir}${lv}`]);
+    else if (f.__typename === "StairsUse") out.push(["stairs", `Trappor${dir}${lv}`]);
+    else if (f.__typename === "Entrance") out.push(["entrance", `Entré${f.name ? ` ${f.name}` : ""}${f.publicCode ? ` (${f.publicCode})` : ""}`
+      + (f.wheelchairAccessible === "NOT_POSSIBLE" ? " – inte tillgänglig med rullstol" : f.wheelchairAccessible === "POSSIBLE" ? " – tillgänglig med rullstol" : "")]);
+  }
+  return out.filter((x, i) => i === 0 || x[1] !== out[i - 1][1]);
+}
+const FEAT_ICON = { lift: "⇅", escalator: "⤴", stairs: "▤", entrance: "⇥" };
+const featHtml = l => {
+  const f = walkFeatures(l);
+  return f.length ? `<ul class="feat">${f.map(([k, t]) => `<li class="${k}"><span aria-hidden="true">${FEAT_ICON[k]}</span>${esc(t)}</li>`).join("")}</ul>` : "";
+};
 const msgHtml = m => `<div class="alert ${m.category}">${MSG_ICON[m.category] || INFO_SVG}<div>${m.header ? `<strong>${esc(m.header)}</strong>` : ""}${m.details ? `<p>${esc(m.details).replace(/\n+/g, "<br>")}</p>` : ""}</div></div>`;
 function timelineHtml(t) {
   const items = [];
@@ -409,6 +431,7 @@ function timelineHtml(t) {
         <div class="body">
           ${firstLeg ? `<div class="stopname"><span>${esc(l.from.name)}</span></div>` : ""}
           <div class="walkdesc"><span class="walk">${WALK_SVG}</span> Gå ${distText(l.distance)}, ca ${mins(l.duration)} min</div>
+          ${featHtml(l)}
         </div>
       </li>`);
       if (i === t.legs.length - 1) items.push(`<li class="leg end walking">
