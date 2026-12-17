@@ -1,6 +1,7 @@
-# Fly-deploy. Imagen pushas och deployas av GitHub Actions (se workflow),
-# eller manuellt: fly deploy --config deploy/fly/fly.toml --image <image>
-app = "otp-sthlm" # byt till ditt appnamn
+# OTP på Fly: privat (bara Flycast, ingen publik adress), stoppas när ingen söker.
+# Imagen (OTP + nattens graf) deployas av .github/workflows/build-graph.yml varje natt
+# och av .github/workflows/fly.yml vid ändringar här.
+app = "sl-otp"
 primary_region = "arn"
 
 [env]
@@ -9,9 +10,9 @@ primary_region = "arn"
 
 [http_service]
   internal_port = 8080
-  force_https = true
-  # Stoppa när ingen använder den. Kallstart = grafladdning, räkna med en stund.
-  # Sätt min_machines_running = 1 för alltid-på.
+  # Nås bara internt via http://sl-otp.flycast (resesöket), så ingen https-omdirigering
+  force_https = false
+  # Stoppa när ingen använder den. Kallstart = grafladdning, ca 30–60 s.
   auto_stop_machines = "stop"
   auto_start_machines = true
   min_machines_running = 0

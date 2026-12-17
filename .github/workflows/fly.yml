@@ -1,0 +1,65 @@
+# Driftsätter på Fly: OTP (sl-otp, privat, nattens image från ghcr.io) och resesöket (sl-resesok, publikt).
+# Körs när web/ eller Fly-konfigen ändras, eller manuellt. Grafen deployas också varje natt av build-graph.yml.
+# Kräver secret FLY (Fly organisationstoken).
+name: Fly
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "web/**"
+      - "deploy/fly/**"
+      - "docker/resesok.Dockerfile"
+      - ".github/workflows/fly.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency: fly
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      FLY_API_TOKEN: ${{ secrets.FLY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+
+      - name: Skapa apparna om de inte finns
+        run: |
+          for a in sl-otp sl-resesok; do flyctl status -a $a > /dev/null 2>&1 || flyctl apps create $a --org personal; done
+
+      # OTP: nattens image (graf inbakad) från ghcr.io → Flys register → deploy. Bara privat Flycast-adress.
+      - name: OTP
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker pull ghcr.io/bangzulu/otp:latest
+          flyctl auth docker
+          tag="registry.fly.io/sl-otp:$(date -u +%Y%m%d%H%M)"
+          docker tag ghcr.io/bangzulu/otp:latest "$tag" && docker push "$tag"
+          flyctl deploy --config deploy/fly/fly.toml --app sl-otp --image "$tag" --ha=false
+          flyctl ips list -a sl-otp --json | grep -q '"private_v6"' || flyctl ips allocate-v6 --private -a sl-otp
+          flyctl ips list -a sl-otp
+
+      - name: Resesöket
+        run: |
+          flyctl deploy . --config deploy/fly/resesok.fly.toml --dockerfile docker/resesok.Dockerfile --app sl-resesok --remote-only --ha=false
+          flyctl ips list -a sl-resesok --json | grep -q '"v4"\|shared_v4' || flyctl ips allocate-v4 --shared -a sl-resesok
+          flyctl ips list -a sl-resesok --json | grep -q '"v6"' || flyctl ips allocate-v6 -a sl-resesok
+
+      - name: Röktest live (startar OTP)
+        run: |
+          U=https://sl-resesok.fly.dev
+          for i in $(seq 1 12); do curl -fsS -o /dev/null --max-time 20 "$U/" && break; sleep 10; done
+          echo "::notice title=Resesök::$(curl -sS -o /dev/null -w '%{http_code} %{time_total}s' "$U/")"
+          q='{"query":"{ planConnection(origin:{location:{coordinate:{latitude:59.2771,longitude:17.9069}}} destination:{location:{coordinate:{latitude:59.3313,longitude:18.0605}}} first:2){ edges{ node{ duration legs{ mode route{shortName} } } } } }"}'
+          for i in 1 2 3 4; do
+            out=$(curl -sS --max-time 150 -H 'content-type: application/json' -d "$q" -w ' %{http_code} %{time_total}s' "$U/otp/gtfs/v1") && echo "$out" | grep -q '"edges"' && break
+            sleep 20
+          done
+          echo "::notice title=Skärholmen → T-Centralen::$(echo "$out" | head -c 600)"
+          echo "$out" | grep -q '"edges"'

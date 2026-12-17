@@ -117,12 +117,18 @@ Nå den utifrån via Tailscale eller Cloudflare Tunnel, ingen portforward.
 
 ## Fly
 
-```bash
-fly apps create <appnamn>                 # och ändra app i deploy/fly/fly.toml
-```
+Resesöket ligger på **https://sl-resesok.fly.dev**. Två appar i `arn`:
 
-Lägg sedan `FLY_API_TOKEN` (`fly tokens create deploy -a <appnamn>`) och `FLY_APP` i GitHub. Actions deployar då varje natt.
-Standard är auto-stop (billigt, men långsam kallstart). Sätt `min_machines_running = 1` för alltid-på.
+| App | Vad | Kostnad |
+|---|---|---|
+| `sl-resesok` | `web/serve.py` + sidan, 256 MB, alltid igång | ca 2 USD/mån |
+| `sl-otp` | OTP + nattens graf, 6 GB, **privat** (bara `http://sl-otp.flycast`), stoppas när ingen söker | bara de timmar den kör |
+
+Första sökningen efter en paus startar OTP (grafen laddas, ca 30–60 s). Realtid och platsuppslag kommer från navet-api.
+
+- `.github/workflows/build-graph.yml` deployar nattens graf till `sl-otp`.
+- `.github/workflows/fly.yml` deployar båda vid ändringar i `web/` eller `deploy/fly/` (eller manuellt) och röktestar en sökning Skärholmen → T-Centralen.
+- Kräver secret `FLY` (Fly organisationstoken). Vill du ha OTP alltid igång: `min_machines_running = 1` i `deploy/fly/fly.toml`.
 
 ## Justera
 

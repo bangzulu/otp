@@ -1,0 +1,28 @@
+# Resesöket (web/) på Fly: liten maskin som alltid är igång och skickar /otp/… vidare till OTP via Flycast.
+# OTP startar automatiskt vid första sökningen (kallstart ca 30–60 s).
+app = "sl-resesok"
+primary_region = "arn"
+
+[env]
+  HOST = "0.0.0.0"
+  WEB_PORT = "8080"
+  OTP_URL = "http://sl-otp.flycast"
+  PLACES_URL = "https://navet-api.fly.dev"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    grace_period = "10s"
+    interval = "30s"
+    timeout = "5s"
+    method = "GET"
+    path = "/"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"
