@@ -20,7 +20,8 @@ jobs:
           curl -fsSL -o t/raw.osm.pbf https://github.com/bangzulu/otp/releases/download/osm/innerstad.osm.pbf
           python3 -m venv .venv && .venv/bin/pip -q install osmium
           curl -fsSL -o stops.json https://github.com/bangzulu/navet/releases/latest/download/stops.json
-          .venv/bin/python scripts/fix_osm.py t/raw.osm.pbf t/stockholm.osm.pbf stops.json && rm t/raw.osm.pbf
+          .venv/bin/python scripts/fix_osm.py t/raw.osm.pbf t/stockholm.osm.pbf stops.json 
+          rm t/raw.osm.pbf
           .venv/bin/python scripts/stationer.py t/stockholm.osm.pbf stationer.json
           cp config/build-config.json t/ && cp config/router-config.static.json t/router-config.json
       - name: Graf

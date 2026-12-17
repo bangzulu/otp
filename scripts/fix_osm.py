@@ -111,7 +111,7 @@ def ensamma_rulltrappor(rulltrappor):
 
 def gtfs_ids(tags):
     ids = []
-    for k, v in tags:
+    for k, v in (tags.items() if isinstance(tags, dict) else ((t.k, t.v) for t in tags)):
         if k.startswith("netex:quay:id"):
             ids += [re.sub(r"^.*Quay:", "", x.strip()) for x in v.split(";") if "Quay:" in x]
     return [i for i in ids if i.isdigit()]
@@ -166,7 +166,7 @@ class Fix(osmium.SimpleHandler):
         if not ids:
             return None
         self.perronger += 1
-        tags = {t.k: t.v for t in o.tags}
+        tags = dict(o.tags) if isinstance(o.tags, dict) else {t.k: t.v for t in o.tags}
         tags["gtfs:stop_id"] = ";".join(ids)
         return tags
 
@@ -186,7 +186,7 @@ class Fix(osmium.SimpleHandler):
             self.nivafel += 1
             w = w.replace(tags=tags)
         if w.id in self.ensamma:
-            tags = {t.k: t.v for t in w.tags}
+            tags = dict(w.tags) if isinstance(w.tags, dict) else {t.k: t.v for t in w.tags}
             tags["wheelchair"] = "no"
             tags["note:navet"] = "ensam rulltrappa med okänd riktning"
             self.trappor.append(w.id)
@@ -194,7 +194,7 @@ class Fix(osmium.SimpleHandler):
             return
         tags = self._med_gtfs(w)
         if w.id in self.extra:
-            tags = tags or {t.k: t.v for t in w.tags}
+            tags = tags or (dict(w.tags) if isinstance(w.tags, dict) else {t.k: t.v for t in w.tags})
             befintliga = [x for x in tags.get("gtfs:stop_id", "").split(";") if x]
             tags["gtfs:stop_id"] = ";".join(befintliga + [x for x in self.extra[w.id] if x not in befintliga])
             self.lagen += len(self.extra[w.id])
