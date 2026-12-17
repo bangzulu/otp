@@ -544,6 +544,7 @@ function timelineHtml(t) {
           <div class="stopname"><span>${esc(l.from.name)}</span>${badge(l)}</div>
           <div class="meta">${platform(l.from, l)}</div>
           <div class="desc">${esc(li.name)} ${esc(li.n)}${l.headsign ? ` mot ${esc(l.headsign)}` : ""}${l.route?.agency?.name ? ` <span style="color:var(--muted)">· ${esc(l.route.agency.name)}</span>` : ""}</div>
+          ${l.navet?.byte ? `<div class="tips"><span aria-hidden="true">⇄</span> ${esc(l.navet.byte)}</div>` : ""}
           ${l.navet?.tips ? `<div class="tips"><span aria-hidden="true">💡</span> ${esc(l.navet.tips)}</div>` : ""}
           ${legMessages(l).filter(m => m.at !== "to").map(msgHtml).join("")}
           ${stops.length ? `<details class="stops"><summary>Visa ${stops.length} ${stops.length === 1 ? "hållplats" : "hållplatser"}</summary><ol>${
@@ -563,6 +564,7 @@ function timelineHtml(t) {
           ${firstLeg ? `<div class="stopname"><span>${esc(l.from.name)}</span></div>` : ""}
           <div class="walkdesc"><span class="walk">${WALK_SVG}</span> Gå ${distText(l.distance)}, ca ${mins(l.duration)} min</div>
           ${featHtml(l)}
+          ${l.navet?.uppgang ? `<ul class="feat"><li class="entrance"><span aria-hidden="true">${FEAT_ICON.entrance}</span><span>${esc(l.navet.uppgang)}</span></li></ul>` : ""}
         </div>
       </li>`);
       if (i === t.legs.length - 1) items.push(`<li class="leg end walking">

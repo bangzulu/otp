@@ -31,6 +31,7 @@ class H(osmium.SimpleHandler):
     def __init__(self):
         super().__init__()
         self.stationer, self.perronger, self.hissar, self.rulltrappor, self.trappor, self.uppgangar = [], [], [], [], [], []
+        self.gator = []   # (namn, punkter) för att namnge uppgångar efter gatan de ligger vid
 
     def node(self, n):
         t = n.tags
@@ -64,6 +65,13 @@ class H(osmium.SimpleHandler):
     def way(self, w):
         t = w.tags
         hw = t.get("highway")
+        if t.get("name") and hw in ("primary", "secondary", "tertiary", "residential", "unclassified", "living_street",
+                                    "pedestrian", "service", "trunk", "primary_link", "secondary_link") \
+                or (t.get("name") and t.get("place") in ("square",)):
+            try:
+                self.gator.append((t.get("name"), [(n.lat, n.lon) for n in w.nodes]))
+            except osmium.InvalidLocationError:
+                pass
         intressant = hw in ("elevator", "steps") or t.get("railway") == "platform" or \
             (t.get("public_transport") == "platform" and t.get("gtfs:stop_id"))
         if not intressant:
@@ -100,13 +108,33 @@ def main(src, dst):
         gy, gx = int(p[0] / GRID), int(p[1] / GRID)
         return any(avstand(p, q) <= RADIE_M for dy in (-1, 0, 1) for dx in (-2, -1, 0, 1, 2) for q in grid[(gy + dy, gx + dx)])
 
+    def gata(p):
+        bast, bd = None, 45
+        for namn, pts in h.gator:
+            if abs(pts[0][0] - p[0]) > 0.01:
+                continue
+            for a, b in zip(pts, pts[1:]):
+                kx = 111_320 * math.cos(math.radians(a[0]))
+                bx, by, px, py = (b[1] - a[1]) * kx, (b[0] - a[0]) * 111_320, (p[1] - a[1]) * kx, (p[0] - a[0]) * 111_320
+                l2 = bx * bx + by * by
+                t = max(0, min(1, (px * bx + py * by) / l2)) if l2 else 0
+                d = math.hypot(px - t * bx, py - t * by)
+                if d < bd:
+                    bast, bd = namn, d
+        return bast
+
+    h.gator = [g for g in h.gator if nara(g[1][0])]
+    uppgangar = [x for x in h.uppgangar if nara(x["p"])]
+    for x in uppgangar:
+        x["gata"] = gata(x["p"])
+
     ut = {
         "stationer": h.stationer,
         "perronger": [x for x in h.perronger if x["hallplatser"] or nara(x["pts"][0])],
         "hissar": [x for x in h.hissar if nara(x["p"])],
         "rulltrappor": [x for x in h.rulltrappor if nara(x["a"])],
         "trappor": [x for x in h.trappor if nara(x["a"])],
-        "uppgangar": [x for x in h.uppgangar if nara(x["p"])],
+        "uppgangar": uppgangar,
     }
     with open(dst, "w", encoding="utf-8") as f:
         json.dump(ut, f, ensure_ascii=False, separators=(",", ":"))

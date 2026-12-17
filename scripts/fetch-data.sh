@@ -49,7 +49,9 @@ osmium extract --bbox "$OSM_BBOX" --strategy complete_ways --overwrite \
 # Rätta och komplettera taggning (hisspunkter, perronger ↔ GTFS-id, ensamma rulltrappor), se scripts/fix_osm.py
 PY="${PYTHON:-python3}"
 if "$PY" -c "import osmium" 2>/dev/null; then
-  "$PY" scripts/fix_osm.py cache/stockholm-raw.osm.pbf work/stockholm.osm.pbf
+  # navets lägen (vilka hållplatser som är spår) för att koppla spårhållplatser till rätt perrong
+  curl -fsSL --retry 3 -o work/navet-stops.json "${NAVET_STOPS_URL:-https://github.com/bangzulu/navet/releases/latest/download/stops.json}" || true
+  "$PY" scripts/fix_osm.py cache/stockholm-raw.osm.pbf work/stockholm.osm.pbf $( [[ -s work/navet-stops.json ]] && echo work/navet-stops.json )
   # Index över hissar, rulltrappor och perronger för resesökets bytesbeskrivningar (web/byte.py)
   "$PY" scripts/stationer.py work/stockholm.osm.pbf work/stationer.json
 else

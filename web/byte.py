@@ -120,6 +120,7 @@ class Stationsindex:
             for x in data.get(typ, []):
                 p = x.get("p") or x["a"]
                 self.grid[(int(p[0] / GRID), int(p[1] / GRID))].append((typ, x))
+        self.stationer = data.get("stationer", [])
         self.pgrid = defaultdict(list)
         for p in self.perronger:
             q = p.pts[0]
@@ -148,6 +149,38 @@ class Stationsindex:
                 return q
         nara = [q for q in self._nara(self.pgrid, p) if q.avstand(p) <= 20]
         return min(nara, key=lambda q: q.avstand(p)) if nara else None
+
+    def samma_perrong(self, a, b):
+        pa, pb = {p.id for p in self.av_hallplats.get(a, [])}, {p.id for p in self.av_hallplats.get(b, [])}
+        return bool(pa & pb)
+
+    def uppgang_for(self, geometri):
+        """Uppgången som gångvägen passerar (närmast linjen, inom 20 m), med väderstreck och gata."""
+        if len(geometri) < 2:
+            return None
+        bast, bd = None, 20.0
+        sett = set()
+        for q in geometri[:: max(1, len(geometri) // 60)] + [geometri[-1]]:
+            for t, x in self._nara(self.grid, q):
+                if t != "uppgangar" or x["id"] in sett:
+                    continue
+                sett.add(x["id"])
+                d = min(avstand_till_strack(x["p"], a, b) for a, b in zip(geometri, geometri[1:]))
+                if d < bd:
+                    bast, bd = x, d
+        if not bast:
+            return None
+        st = min(self.stationer, key=lambda s_: avstand(s_["p"], bast["p"]), default=None)
+        streck = ""
+        if st and 35 < avstand(st["p"], bast["p"]) < 500:
+            dx, dy = till_meter(bast["p"], st["p"])
+            streck = ("norra" if dy > 0 else "södra") if abs(dy) >= abs(dx) else ("östra" if dx > 0 else "västra")
+        gata = bast.get("gata") or (bast.get("namn") if bast.get("namn") and (not st or bast.get("namn") != st.get("namn")) else None)
+        if streck and gata:
+            return f"{streck} uppgången ({gata})"
+        if streck:
+            return f"{streck} uppgången"
+        return f"uppgång {gata}" if gata else None
 
     def beskriv(self, steg, hallplatser, fran=None, till=None, tag_fran=None, tag_till=None):
         f = steg.get("feature") or {}
@@ -268,6 +301,24 @@ def annotera(svar, index):
         legs = (e.get("node") or {}).get("legs") or []
         for i, leg in enumerate(legs):
             if leg.get("transitLeg"):
+                # Byte utan gångsträcka (t.ex. T-Centralen spår 3 → 4): säg var nästa tåg går
+                fore = legs[i - 1] if i > 0 else None
+                if fore and fore.get("transitLeg"):
+                    a = (((fore.get("to") or {}).get("stop")) or {})
+                    b = (((leg.get("from") or {}).get("stop")) or {})
+                    ida, idb = a.get("gtfsId", "").split(":")[-1], b.get("gtfsId", "").split(":")[-1]
+                    spar = b.get("platformCode")
+                    if ida and ida == idb:
+                        text = "Byt tåg vid samma spår"
+                    elif spar and index.samma_perrong(ida, idb):
+                        text = f"Byt till spår {spar} på andra sidan perrongen"
+                    elif spar:
+                        text = f"Byt till spår {spar}"
+                    else:
+                        text = None
+                    if text:
+                        leg.setdefault("navet", {})["byte"] = text
+                        n += 1
                 continue
             hallplatser = [((leg.get(k) or {}).get("stop") or {}).get("gtfsId", "").split(":")[-1] for k in ("from", "to")]
             fore = legs[i - 1] if i > 0 else None
@@ -281,6 +332,13 @@ def annotera(svar, index):
                     n += 1
                     if forsta is None and b.get("framat") is not None and b["text"].startswith(("Gå", "Ta")) and "räknat i" not in b["text"]:
                         forsta = (b, s)
+            # Uppgång vid start och mål: vilken man går in eller ut genom
+            fran_hpl, till_hpl = (leg.get("from") or {}).get("stop"), (leg.get("to") or {}).get("stop")
+            if bool(fran_hpl) != bool(till_hpl):
+                upp = index.uppgang_for(avkoda_polyline((leg.get("legGeometry") or {}).get("points") or ""))
+                if upp:
+                    leg.setdefault("navet", {})["uppgang"] = f"Gå ut via {upp}" if fran_hpl else f"Gå in via {upp}"
+                    n += 1
             # Tips på tåget före: åk i den del av tåget som stannar närmast hissen/trappan
             if forsta and fore and fore.get("transitLeg"):
                 b, s = forsta
@@ -289,10 +347,12 @@ def annotera(svar, index):
                 obj = BESTAMD[{"ElevatorUse": "Hiss", "EscalatorUse": "Rulltrappa", "StairsUse": "Trappa"}[s["feature"]["__typename"]]]
                 if f >= 0.65:
                     var = "främre änden" if f >= 0.8 else "främre delen"
-                    fore["navet"] = {"tips": f"Åk gärna i främre delen av tåget – {obj} vid {namn} ligger i {var} av perrongen."}
+                    fore.setdefault("navet", {})
+                    fore["navet"] |= {"tips": f"Åk gärna i främre delen av tåget – {obj} vid {namn} ligger i {var} av perrongen."}
                 elif f <= 0.35:
                     var = "bakre änden" if f <= 0.2 else "bakre delen"
-                    fore["navet"] = {"tips": f"Åk gärna i bakre delen av tåget – {obj} vid {namn} ligger i {var} av perrongen."}
+                    fore.setdefault("navet", {})
+                    fore["navet"] |= {"tips": f"Åk gärna i bakre delen av tåget – {obj} vid {namn} ligger i {var} av perrongen."}
     return n
 
 

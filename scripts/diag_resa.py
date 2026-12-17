@@ -42,8 +42,8 @@ for n, e in enumerate(d["data"]["planConnection"]["edges"]):
         + (f" ({l['from']['name']} {(l['from']['stop'] or {}).get('platformCode') or ''} → {l['to']['name']} {(l['to']['stop'] or {}).get('platformCode') or ''})" if l["route"] else "")
         for l in legs))
     for i, l in enumerate(legs):
-        if l.get("navet", {}).get("tips"):
-            print(f"  TIPS {l['route']['shortName'] if l['route'] else ''}: {l['navet']['tips']}")
+        if l.get("navet"):
+            print(f"  LEG {l['mode']}{l['route']['shortName'] if l['route'] else ''}: {json.dumps(l['navet'], ensure_ascii=False)}")
         if l["mode"] != "WALK":
             continue
         f, t = l["from"], l["to"]

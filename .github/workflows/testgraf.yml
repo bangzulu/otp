@@ -19,7 +19,8 @@ jobs:
           python3 scripts/filtrera_gtfs.py t/full.zip t/sl-gtfs.zip && rm t/full.zip
           curl -fsSL -o t/raw.osm.pbf https://github.com/bangzulu/otp/releases/download/osm/innerstad.osm.pbf
           python3 -m venv .venv && .venv/bin/pip -q install osmium
-          .venv/bin/python scripts/fix_osm.py t/raw.osm.pbf t/stockholm.osm.pbf && rm t/raw.osm.pbf
+          curl -fsSL -o stops.json https://github.com/bangzulu/navet/releases/latest/download/stops.json
+          .venv/bin/python scripts/fix_osm.py t/raw.osm.pbf t/stockholm.osm.pbf stops.json && rm t/raw.osm.pbf
           .venv/bin/python scripts/stationer.py t/stockholm.osm.pbf stationer.json
           cp config/build-config.json t/ && cp config/router-config.static.json t/router-config.json
       - name: Graf
@@ -42,6 +43,10 @@ jobs:
         run: |
           python3 scripts/diag_gang.py http://localhost:8000/otp/gtfs/v1 sl:9022001001011001 sl:9022001001011004
           python3 scripts/diag_gang.py http://localhost:8000/otp/gtfs/v1 sl:9022001001011001 sl:9022001001011004 stegfritt
+      - name: Bredäng → Gotlandsgatan 44 (byte T-Centralen, ut vid Skanstull)
+        run: |
+          python3 scripts/diag_resa.py http://localhost:8000/otp/gtfs/v1 59.2948,17.9338 59.3093,18.0805
+          python3 scripts/diag_resa.py http://localhost:8000/otp/gtfs/v1 59.2948,17.9338 59.3093,18.0805 stegfritt
       - name: Odenplan → Gamla stan, stegfritt (byte T-Centralen)
         run: python3 scripts/diag_resa.py http://localhost:8000/otp/gtfs/v1 59.3429,18.0486 59.3233,18.0675 stegfritt
       - if: always()
