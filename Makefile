@@ -7,6 +7,7 @@ export
 OTP_VERSION ?= 2.10.0
 OTP_IMAGE   ?= docker.io/opentripplanner/opentripplanner:$(OTP_VERSION)
 IMAGE       ?= otp-sthlm:local
+GHCR_IMAGE  ?= ghcr.io/bangzulu/otp:latest
 BUILD_HEAP  ?= 8g
 SERVE_HEAP  ?= 5g
 PORT        ?= 8080
@@ -16,7 +17,7 @@ RT          ?= 1
 WORK := $(CURDIR)/work
 VENV := $(CURDIR)/.venv
 
-.PHONY: all data graph check-graph router serve web smoke image run-image clean print-%
+.PHONY: all data graph check-graph router serve web smoke image run-image pull run-ghcr clean print-%
 
 all: data graph
 
@@ -83,6 +84,14 @@ run-image:
 		-e JAVA_TOOL_OPTIONS=-Xmx$(SERVE_HEAP) \
 		-e TRAFIKLAB_RT_KEY \
 		$(IMAGE)
+
+## Hämta nattens färdiga image från GitHub (graf inbakad) – ingen egen grafbyggning behövs
+pull:
+	docker pull $(GHCR_IMAGE)
+
+## Kör nattens image lokalt på http://localhost:$(PORT) (med realtid om TRAFIKLAB_RT_KEY finns i .env)
+run-ghcr: pull
+	$(MAKE) run-image IMAGE=$(GHCR_IMAGE)
 
 clean:
 	rm -rf work cache

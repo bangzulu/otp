@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
-# Hämtar SL:s GTFS (Trafiklab GTFS Regional) och klipper ut OSM för Stockholms län.
+# Hämtar SL:s GTFS och klipper ut OSM för Stockholms län.
+# GTFS kommer från navets datarelease (bangzulu/navet, hämtas från Trafiklab en gång per natt), så ingen nyckel behövs.
+# Vill du hämta direkt från Trafiklab: GTFS_URL="https://opendata.samtrafiken.se/gtfs/sl/sl.zip?key=…"
 # Resultat: work/sl-gtfs.zip och work/stockholm.osm.pbf
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-: "${TRAFIKLAB_STATIC_KEY:?Sätt TRAFIKLAB_STATIC_KEY (se .env.example)}"
+GTFS_URL="${GTFS_URL:-https://github.com/bangzulu/navet/releases/latest/download/gtfs.zip}"
 # lon_min,lat_min,lon_max,lat_max – länet med lite marginal (Uppsala, Bålsta, Landsort, Grisslehamn)
 OSM_BBOX="${OSM_BBOX:-17.0,58.6,19.6,60.3}"
 OSM_URL="${OSM_URL:-https://download.geofabrik.de/europe/sweden-latest.osm.pbf}"
@@ -13,14 +15,13 @@ command -v osmium >/dev/null || { echo "osmium saknas: brew install osmium-tool 
 mkdir -p cache work
 
 # --- GTFS ---
-# Bronze-kvoten är bara 50 nedladdningar/månad, så hoppa över om filen är färskare än 20 h (FORCE=1 tvingar).
+# Hoppa över om filen är färskare än 20 h (FORCE=1 tvingar).
 gtfs=work/sl-gtfs.zip
 if [[ -z "${FORCE:-}" && -f "$gtfs" && -n "$(find "$gtfs" -mmin -1200)" ]]; then
   echo "GTFS är färsk (<20 h), hoppar över. FORCE=1 för att hämta ändå."
 else
-  echo "Hämtar SL GTFS Regional…"
-  curl -fSL --retry 3 --compressed -o "$gtfs.tmp" \
-    "https://opendata.samtrafiken.se/gtfs/sl/sl.zip?key=${TRAFIKLAB_STATIC_KEY}"
+  echo "Hämtar SL GTFS (${GTFS_URL%%\?*})…"
+  curl -fSL --retry 3 --compressed -o "$gtfs.tmp" "$GTFS_URL"
   python3 - "$gtfs.tmp" <<'PY'
 import sys, zipfile
 z = zipfile.ZipFile(sys.argv[1])

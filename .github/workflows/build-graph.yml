@@ -1,9 +1,19 @@
 name: Nattlig graf
 
+# data (GTFS från navets datarelease + OSM från Geofabrik) → graf → image → röktest → ghcr.io/bangzulu/otp
+# Imagen byggs för både amd64 (NAS, Fly) och arm64 (Mac med Apple-chip), så ingen maskin behöver bygga grafen själv.
 on:
   schedule:
-    - cron: "17 1 * * *" # ca 02:17 svensk vintertid (UTC i cron)
+    - cron: "47 3 * * *" # ca 04:47 svensk vintertid, efter navets datarelease (ca 03:23)
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "config/**"
+      - "docker/**"
+      - "scripts/**"
+      - "Makefile"
+      - ".github/workflows/build-graph.yml"
 
 permissions:
   contents: read
@@ -18,7 +28,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
-      TRAFIKLAB_STATIC_KEY: ${{ secrets.TRAFIKLAB_STATIC_KEY }}
       FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
       FLY_APP: ${{ vars.FLY_APP }}
       BUILD_HEAP: ${{ vars.BUILD_HEAP || '11g' }}
@@ -30,6 +39,14 @@ jobs:
       - name: Installera osmium
         run: |
           sudo apt-get update -q && sudo apt-get install -y -q osmium-tool
+
+      # Sverige-filen från Geofabrik (~700 MB) cachas; curl -z hämtar bara om Geofabrik har en nyare.
+      - name: Cache för OSM
+        uses: actions/cache@v4
+        with:
+          path: cache/sweden-latest.osm.pbf
+          key: osm-${{ github.run_id }}
+          restore-keys: osm-
 
       - name: Hämta data
         run: make data FORCE=1
@@ -43,16 +60,22 @@ jobs:
       - name: Röktest
         run: make smoke SMOKE_IMAGE=$IMAGE
 
-      - name: Pusha till GHCR
+      # Pushas bara om röktestet gått igenom; annars ligger gårdagens image kvar.
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Pusha till GHCR (amd64 + arm64)
         run: |
           echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
           repo="ghcr.io/${GITHUB_REPOSITORY,,}"
           tag="$(make -s print-OTP_VERSION)-$(date -u +%Y%m%d)"
-          for t in latest "$tag"; do
-            docker tag "$IMAGE" "$repo:$t"
-            docker push "$repo:$t"
-          done
+          docker buildx build --platform linux/amd64,linux/arm64 \
+            --build-arg OTP_VERSION="$(make -s print-OTP_VERSION)" \
+            --label org.opencontainers.image.source="https://github.com/${GITHUB_REPOSITORY}" \
+            -f docker/Dockerfile -t "$repo:latest" -t "$repo:$tag" --push .
           echo "TAG=$tag" >> "$GITHUB_ENV"
+          echo "### $repo:$tag" >> "$GITHUB_STEP_SUMMARY"
+          ls -lh work/graph.obj >> "$GITHUB_STEP_SUMMARY"
 
       # Valfritt: aktiveras när secret FLY_API_TOKEN och variabeln FLY_APP finns
       - name: Installera flyctl

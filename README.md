@@ -4,16 +4,27 @@ OpenTripPlanner 2.10 för SL-trafiken: GTFS Regional (static + realtid) och OSM 
 Samma image körs lokalt på Macen, på NAS:en och på Fly. Grafen byggs nattligt i GitHub Actions.
 
 ```
-data (Trafiklab + Geofabrik) → graf (work/graph.obj) → image (OTP + graf) → Mac / NAS / Fly
+data (navets GTFS + Geofabrik) → graf (work/graph.obj) → image (OTP + graf) → ghcr.io → Mac / NAS / Fly
 ```
 
-## Lokalt på Macen
+## Snabbast: nattens färdiga graf
+
+Ingen egen grafbyggning. Kräver bara Docker Desktop (minst 7 GB RAM) och `TRAFIKLAB_RT_KEY` i `.env` för realtid.
+
+```bash
+make run-ghcr               # hämtar ghcr.io/bangzulu/otp:latest och startar OTP på http://localhost:8080
+make web                    # i ett annat fönster: resesöket på http://localhost:8000
+```
+
+Imagen finns för både Apple-chip (arm64) och Intel/NAS/Fly (amd64).
+
+## Bygga grafen själv på Macen
 
 Krav: Docker Desktop (ge den minst 10 GB RAM under Settings → Resources), `brew install osmium-tool`, python3 (`make data` skapar själv en `.venv` med pyosmium).
 
 ```bash
-cp .env.example .env        # fyll i TRAFIKLAB_STATIC_KEY och TRAFIKLAB_RT_KEY
-make data                   # SL-GTFS + OSM-utdrag för länet → work/
+cp .env.example .env        # fyll i TRAFIKLAB_RT_KEY (realtid)
+make data                   # SL-GTFS (från navet) + OSM-utdrag för länet → work/
 make graph                  # bygger work/graph.obj
 make serve                  # http://localhost:8080 (med realtid)
 make serve RT=0             # utan realtid, sparar kvot
@@ -79,20 +90,20 @@ make image && make run-image
 | Static (nedladdningar/mån) | 50 | 250 |
 | Realtid (anrop/mån) | 30 000 | 2 000 000 |
 
-- `make data` hoppar över GTFS-nedladdning om filen är yngre än 20 h (`FORCE=1` tvingar).
+- Statisk GTFS kommer från navets datarelease och drar ingen kvot här. `make data` hoppar ändå över nedladdningen om filen är yngre än 20 h (`FORCE=1` tvingar).
 - Med realtid på drar OTP ca 4 anrop/min (≈ 125 h körning/mån på Bronze). För att köra dygnet runt behövs Silver.
 
 ## GitHub Actions (nattlig graf)
 
-`.github/workflows/build-graph.yml` körs ca 02:17 varje natt och kan köras manuellt:
-data → graf → image → röktest → push till `ghcr.io/<owner>/<repo>:latest` och `:<otp-version>-<datum>`.
+`.github/workflows/build-graph.yml` körs ca 04:47 varje natt (efter navets datarelease), vid ändringar i config/,
+scripts/, docker/ eller Makefile, och kan köras manuellt:
+data → graf → image → röktest → push till `ghcr.io/bangzulu/otp:latest` och `:<otp-version>-<datum>` (amd64 + arm64).
 Pushas bara om röktestet går igenom, annars ligger gårdagens image kvar.
 
 Secrets/variabler (Settings → Secrets and variables → Actions):
 
 | Namn | Typ | |
 |---|---|---|
-| `TRAFIKLAB_STATIC_KEY` | secret | krävs |
 | `BUILD_HEAP` | variable | standard `11g`. Sänk om runnern har mindre RAM |
 | `FLY_API_TOKEN` + `FLY_APP` | secret + variable | valfritt, aktiverar deploy till Fly |
 
