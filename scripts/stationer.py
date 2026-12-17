@@ -53,7 +53,11 @@ class H(osmium.SimpleHandler):
                 "namn": t.get("name"), "ref": t.get("ref:operator_inventory") or t.get("ref")}
 
     def _perrong(self, id_, t, pts):
-        return {"id": id_, "ref": t.get("local_ref") or t.get("ref"), "namn": t.get("name"),
+        try:
+            lager = float(t.get("layer") or t.get("level") or 0)
+        except ValueError:
+            lager = 0.0
+        return {"id": id_, "ref": t.get("local_ref") or t.get("ref"), "namn": t.get("name"), "lager": lager,
                 "hallplatser": t.get("gtfs:stop_id", "").split(";") if t.get("gtfs:stop_id") else [],
                 "pts": [r6(p) for p in pts]}
 

@@ -47,6 +47,7 @@ def spar_text(ref):
 class Perrong:
     def __init__(self, d):
         self.id, self.ref, self.hallplatser, self.pts = d["id"], d.get("ref"), set(d.get("hallplatser") or []), d["pts"]
+        self.lager = d.get("lager") or 0
         # Längdaxel: de två punkter som ligger längst isär
         a, b, langst = self.pts[0], self.pts[0], 0.0
         for i, p in enumerate(self.pts):
@@ -126,7 +127,7 @@ class Stationsindex:
         nara = [q for q in self._nara(self.pgrid, p) if q.avstand(p) <= 20]
         return min(nara, key=lambda q: q.avstand(p)) if nara else None
 
-    def beskriv(self, steg, hallplatser):
+    def beskriv(self, steg, hallplatser, fran=None, till=None):
         f = steg.get("feature") or {}
         typ = f.get("__typename")
         if typ not in ("ElevatorUse", "EscalatorUse", "StairsUse") or steg.get("lat") is None:
@@ -140,6 +141,14 @@ class Stationsindex:
         riktning = {"UP": " upp", "DOWN": " ned"}.get(f.get("verticalDirection"), "")
         ref_p = osm.get("p") or osm["a"] if osm else p
         perr = self.perrong(ref_p, hallplatser) or (self.perrong(osm["b"], hallplatser) if osm and "b" in osm else None)
+        if not riktning and perr:
+            # OTP vet inte riktningen (trappor och rulltrappor utan incline). Från en perrong under mark går man
+            # upp och till den ned; från en perrong i marknivå till en gång under spåren tvärtom.
+            under = perr.lager < 0 or not any(c == "-" for c in str((osm or {}).get("niva") or ""))
+            if fran and fran in perr.hallplatser:
+                riktning = " upp" if under else " ned"
+            elif till and till in perr.hallplatser:
+                riktning = " ned" if under else " upp"
         if perr:
             lage = f" {perr.lage(ref_p)}{spar_text(perr.ref)}"
         else:
@@ -169,7 +178,7 @@ def annotera(svar, index):
         for leg in (e.get("node") or {}).get("legs") or []:
             hallplatser = [((leg.get(k) or {}).get("stop") or {}).get("gtfsId", "").split(":")[-1] for k in ("from", "to")]
             for s in leg.get("steps") or []:
-                b = index.beskriv(s, [h for h in hallplatser if h])
+                b = index.beskriv(s, [h for h in hallplatser if h], hallplatser[0] or None, hallplatser[1] or None)
                 if b:
                     s["navet"] = b
                     n += 1
