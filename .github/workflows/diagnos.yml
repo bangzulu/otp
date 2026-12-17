@@ -19,5 +19,7 @@ jobs:
           python3 scripts/diag_resa.py $U 59.2704,18.0494 59.2948,17.9338 || (sleep 30; python3 scripts/diag_resa.py $U 59.2704,18.0494 59.2948,17.9338)
       - name: Gång Slussen spår 1 → spår 3, stegfritt
         run: python3 scripts/diag_gang.py $U sl:9022001001011001 sl:9022001001011004 stegfritt
+      - name: Odenplan → Gamla stan, stegfritt
+        run: python3 scripts/diag_resa.py $U 59.3429,18.0486 59.3233,18.0675 stegfritt
       - name: Bandhagen → Bredäng, stegfritt
         run: python3 scripts/diag_resa.py $U 59.2704,18.0494 59.2948,17.9338 stegfritt
