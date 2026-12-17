@@ -1,0 +1,32 @@
+# Lägger OSM-utdraget för länet (rättat av scripts/fix_osm.py) som release "osm", så att det går att analysera
+# utan att hämta hela Sverige från Geofabrik. Körs manuellt eller när den här filen ändras.
+name: OSM-data
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/workflows/osm-data.yml"]
+permissions:
+  contents: write
+jobs:
+  osm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -q && sudo apt-get install -y -q osmium-tool
+      - name: Cache för OSM
+        uses: actions/cache@v4
+        with:
+          path: cache/sweden-latest.osm.pbf
+          key: osm-${{ github.run_id }}
+          restore-keys: osm-
+      - run: make data
+      - name: Publicera
+        run: |
+          osmium extract --bbox 17.95,59.25,18.20,59.40 work/stockholm.osm.pbf -o work/innerstad.osm.pbf --overwrite
+          gh release view osm > /dev/null 2>&1 || gh release create osm --title "OSM-utdrag" --latest=false --notes "OSM för länet och innerstaden (rättat av scripts/fix_osm.py). © OpenStreetMap-bidragsgivare, ODbL."
+          gh release upload osm work/stockholm.osm.pbf work/innerstad.osm.pbf --clobber
+          ls -lh work/*.pbf >> "$GITHUB_STEP_SUMMARY"
