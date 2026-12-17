@@ -288,9 +288,11 @@ def annotera(svar, index):
                 namn = (fore.get("to") or {}).get("name") or ""
                 obj = BESTAMD[{"ElevatorUse": "Hiss", "EscalatorUse": "Rulltrappa", "StairsUse": "Trappa"}[s["feature"]["__typename"]]]
                 if f >= 0.65:
-                    fore["navet"] = {"tips": f"Åk gärna i främre delen av tåget – {obj} vid {namn} ligger i främre änden av perrongen."}
+                    var = "främre änden" if f >= 0.8 else "främre delen"
+                    fore["navet"] = {"tips": f"Åk gärna i främre delen av tåget – {obj} vid {namn} ligger i {var} av perrongen."}
                 elif f <= 0.35:
-                    fore["navet"] = {"tips": f"Åk gärna i bakre delen av tåget – {obj} vid {namn} ligger i bakre änden av perrongen."}
+                    var = "bakre änden" if f <= 0.2 else "bakre delen"
+                    fore["navet"] = {"tips": f"Åk gärna i bakre delen av tåget – {obj} vid {namn} ligger i {var} av perrongen."}
     return n
 
 
