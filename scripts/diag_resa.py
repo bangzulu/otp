@@ -37,7 +37,10 @@ d = json.load(urllib.request.urlopen(req, timeout=150))
 if "errors" in d: print(d["errors"]); sys.exit(1)
 for n, e in enumerate(d["data"]["planConnection"]["edges"]):
     legs = e["node"]["legs"]
-    print(f"--- Resa {n+1}: {e['node']['duration']//60} min: " + " · ".join(l["mode"] + (l["route"]["shortName"] if l["route"] else "") for l in legs))
+    print(f"--- Resa {n+1}: {e['node']['duration']//60} min: " + " · ".join(
+        l["mode"] + (l["route"]["shortName"] if l["route"] else "")
+        + (f" ({l['from']['name']} {(l['from']['stop'] or {}).get('platformCode') or ''} → {l['to']['name']} {(l['to']['stop'] or {}).get('platformCode') or ''})" if l["route"] else "")
+        for l in legs))
     for i, l in enumerate(legs):
         if l["mode"] != "WALK" or i in (0, len(legs) - 1):
             continue
