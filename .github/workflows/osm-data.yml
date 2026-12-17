@@ -28,5 +28,5 @@ jobs:
         run: |
           osmium extract --bbox 17.95,59.25,18.20,59.40 work/stockholm.osm.pbf -o work/innerstad.osm.pbf --overwrite
           gh release view osm > /dev/null 2>&1 || gh release create osm --title "OSM-utdrag" --latest=false --notes "OSM för länet och innerstaden (rättat av scripts/fix_osm.py). © OpenStreetMap-bidragsgivare, ODbL."
-          gh release upload osm work/stockholm.osm.pbf work/innerstad.osm.pbf --clobber
+          gh release upload osm work/stockholm.osm.pbf work/innerstad.osm.pbf work/stationer.json --clobber
           ls -lh work/*.pbf >> "$GITHUB_STEP_SUMMARY"

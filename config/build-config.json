@@ -23,5 +23,9 @@
         "enabled": true
       }
     }
+  ],
+  "boardingLocationTags": [
+    "ref",
+    "gtfs:stop_id"
   ]
 }

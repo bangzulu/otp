@@ -31,3 +31,5 @@ for n, e in enumerate(d["data"]["planConnection"]["edges"]):
               f"{l['distance']:.0f} m, {l['duration']} s, geometri {l['legGeometry']['length']} punkter, {len(l['steps'])} steg")
         for s in l["steps"]:
             print(f"     {s['relativeDirection']:<14} {str(s['streetName'])[:40]:<40} {s['distance']:6.0f} m  {s['lat']:.6f},{s['lon']:.6f} {json.dumps(s['feature'], ensure_ascii=False) if s['feature'] else ''}")
+            if s.get("navet"):
+                print(f"       → {json.dumps(s['navet'], ensure_ascii=False)}")

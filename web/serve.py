@@ -17,6 +17,8 @@ import urllib.error
 import urllib.request
 from functools import partial
 
+from byte import Laddare, annotera
+
 ROOT = os.path.dirname(os.path.abspath(__file__))
 OTP_URL = os.environ.get("OTP_URL", "http://localhost:8080").rstrip("/")
 PLACES_URL = os.environ.get("PLACES_URL", "https://navet-api.fly.dev").rstrip("/")
@@ -112,6 +114,11 @@ def deviations():
             return None
         return _dev["data"]
 HOST = os.environ.get("HOST", "127.0.0.1")
+
+# Stationsindex (hissar, rulltrappor, perronger ur OSM) för att beskriva var bytena sker, se byte.py
+STATIONER = Laddare(
+    os.environ.get("STATIONER", os.path.join(ROOT, "..", "work", "stationer.json")),
+    os.environ.get("STATIONER_URL", "https://github.com/bangzulu/otp/releases/download/osm/stationer.json"))
 
 # --- Uppvärmning och avstängning (på Fly) ---
 # När någon öppnar resesöket väcks OTP och navet-api direkt, så att de hinner starta medan sidan laddas.
@@ -216,6 +223,15 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         except (urllib.error.URLError, ConnectionError, TimeoutError) as e:
             msg = json.dumps({"errors": [{"message": f"OTP nås inte på {OTP_URL} ({e})"}]}).encode()
             status, headers, body = 502, {"Content-Type": "application/json"}, msg
+        if status == 200 and self.command == "POST" and b"planConnection" in body[:200]:
+            try:
+                index = STATIONER.hamta()
+                if index:
+                    svar = json.loads(body)
+                    if annotera(svar, index):
+                        body = json.dumps(svar, ensure_ascii=False).encode()
+            except Exception as e:  # noqa: BLE001 – beskrivningarna är ett tillägg, resan ska alltid fram
+                print(f"Kunde inte beskriva bytena: {e}", flush=True)
         self.send_response(status)
         self.send_header("Content-Type", headers.get("Content-Type", "application/json"))
         self.send_header("Content-Length", str(len(body)))

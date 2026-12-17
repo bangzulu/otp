@@ -46,10 +46,12 @@ echo "Klipper ut Stockholms län ($OSM_BBOX)…"
 osmium extract --bbox "$OSM_BBOX" --strategy complete_ways --overwrite \
   -o cache/stockholm-raw.osm.pbf "$pbf"
 
-# Rätta taggning som OTP tolkar fel (hisspunkter på hisslinjer, t.ex. Stadshagen), se scripts/fix_osm.py
+# Rätta och komplettera taggning (hisspunkter, perronger ↔ GTFS-id, ensamma rulltrappor), se scripts/fix_osm.py
 PY="${PYTHON:-python3}"
 if "$PY" -c "import osmium" 2>/dev/null; then
   "$PY" scripts/fix_osm.py cache/stockholm-raw.osm.pbf work/stockholm.osm.pbf
+  # Index över hissar, rulltrappor och perronger för resesökets bytesbeskrivningar (web/byte.py)
+  "$PY" scripts/stationer.py work/stockholm.osm.pbf work/stationer.json
 else
   echo "VARNING: pyosmium saknas (kör via make data) – OSM används orättad, stegfritt kan missa hissar."
   cp cache/stockholm-raw.osm.pbf work/stockholm.osm.pbf

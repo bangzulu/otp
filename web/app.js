@@ -515,9 +515,12 @@ function walkFeatures(l) {
     if (!f) continue;
     const dir = f.verticalDirection === "UP" ? " upp" : f.verticalDirection === "DOWN" ? " ned" : "";
     const lv = f.from && f.to ? ` från plan ${lvl(f.from)} till ${lvl(f.to)}` : "";
-    if (f.__typename === "ElevatorUse") out.push(["lift", `Hiss${dir}${lv}`]);
-    else if (f.__typename === "EscalatorUse") out.push(["escalator", `Rulltrappa${dir}${lv}`]);
-    else if (f.__typename === "StairsUse") out.push(["stairs", `Trappor${dir}${lv}`]);
+    // s.navet: läge och beskrivning från stationsindexet (serve.py/byte.py), t.ex. "Hiss upp mitt på perrongen för spår 1 och 2"
+    const n = s.navet;
+    const extra = n ? [n.beskrivning, n.riktning_kan_vaxla && "Rulltrappans riktning kan växla.", n.barnvagnsramp && "Barnvagnsramp finns."].filter(Boolean).join(" ") : "";
+    if (f.__typename === "ElevatorUse") out.push(["lift", n?.text || `Hiss${dir}${lv}`, extra]);
+    else if (f.__typename === "EscalatorUse") out.push(["escalator", n?.text || `Rulltrappa${dir}${lv}`, extra]);
+    else if (f.__typename === "StairsUse") out.push(["stairs", n?.text || `Trappor${dir}${lv}`, extra]);
     else if (f.__typename === "Entrance") out.push(["entrance", `Entré${f.name ? ` ${f.name}` : ""}${f.publicCode ? ` (${f.publicCode})` : ""}`
       + (f.wheelchairAccessible === "NOT_POSSIBLE" ? " – inte tillgänglig med rullstol" : f.wheelchairAccessible === "POSSIBLE" ? " – tillgänglig med rullstol" : "")]);
   }
@@ -526,7 +529,7 @@ function walkFeatures(l) {
 const FEAT_ICON = { lift: "⇅", escalator: "⤴", stairs: "▤", entrance: "⇥" };
 const featHtml = l => {
   const f = walkFeatures(l);
-  return f.length ? `<ul class="feat">${f.map(([k, t]) => `<li class="${k}"><span aria-hidden="true">${FEAT_ICON[k]}</span>${esc(t)}</li>`).join("")}</ul>` : "";
+  return f.length ? `<ul class="feat">${f.map(([k, t, x]) => `<li class="${k}"><span aria-hidden="true">${FEAT_ICON[k]}</span><span>${esc(t)}${x ? `<small>${esc(x)}</small>` : ""}</span></li>`).join("")}</ul>` : "";
 };
 const msgHtml = m => `<div class="alert ${m.category}">${MSG_ICON[m.category] || INFO_SVG}<div>${m.header ? `<strong>${esc(m.header)}</strong>` : ""}${m.details ? `<p>${esc(m.details).replace(/\n+/g, "<br>")}</p>` : ""}</div></div>`;
 function timelineHtml(t) {

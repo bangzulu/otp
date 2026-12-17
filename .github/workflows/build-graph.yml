@@ -16,7 +16,7 @@ on:
       - ".github/workflows/build-graph.yml"
 
 permissions:
-  contents: read
+  contents: write   # stationer.json till releasen "osm"
   packages: write
 
 concurrency:
@@ -53,6 +53,14 @@ jobs:
 
       - name: Bygg graf
         run: make graph
+
+      # Resesöket läser stationsindexet härifrån (web/byte.py)
+      - name: Publicera stationer.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view osm > /dev/null 2>&1 || gh release create osm --title "OSM-utdrag" --latest=false --notes "OSM-utdrag och stationsindex. © OpenStreetMap-bidragsgivare, ODbL."
+          gh release upload osm work/stationer.json --clobber
 
       - name: Bygg image
         run: make image

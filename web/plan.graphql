@@ -57,6 +57,8 @@ query Plan(
             relativeDirection
             streetName
             distance
+            lat
+            lon
             feature {
               __typename
               ... on ElevatorUse { from { name level } to { name level } verticalDirection }
