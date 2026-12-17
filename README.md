@@ -121,10 +121,11 @@ Resesöket ligger på **https://sl-resesok.fly.dev**. Två appar i `arn`:
 
 | App | Vad | Kostnad |
 |---|---|---|
-| `sl-resesok` | `web/serve.py` + sidan, 256 MB, alltid igång | ca 2 USD/mån |
+| `sl-resesok` | `web/serve.py` + sidan, 256 MB. Startar vid besök, väcker OTP och navet-api, stänger av sig efter 60 min utan anrop | bara när den används |
 | `sl-otp` | OTP + nattens graf, 6 GB, **privat** (bara `http://sl-otp.flycast`), stoppas när ingen söker | bara de timmar den kör |
 
-Första sökningen efter en paus startar OTP (grafen laddas, ca 30–60 s). Realtid och platsuppslag kommer från navet-api.
+Öppnar du resesöket startar OTP och navet-api direkt i bakgrunden (OTP tar ca 30–60 s). Medan sidan används hålls OTP vaken;
+efter en timme utan anrop stängs allt av. Realtid och platsuppslag kommer från navet-api.
 
 - `.github/workflows/build-graph.yml` deployar nattens graf till `sl-otp`.
 - `.github/workflows/fly.yml` deployar båda vid ändringar i `web/` eller `deploy/fly/` (eller manuellt) och röktestar en sökning Skärholmen → T-Centralen.

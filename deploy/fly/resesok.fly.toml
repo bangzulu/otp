@@ -1,5 +1,6 @@
-# Resesöket (web/) på Fly: liten maskin som alltid är igång och skickar /otp/… vidare till OTP via Flycast.
-# OTP startar automatiskt vid första sökningen (kallstart ca 30–60 s).
+# Resesöket (web/) på Fly: liten maskin som startar vid första besöket och då väcker OTP (via Flycast) och navet-api.
+# Medan sidan används hålls OTP vaken; efter IDLE_MIN minuter utan anrop stänger resesöket av sig självt, och OTP
+# och navet-api följer efter. Kallstart: sidan några sekunder, OTP ca 30–60 s.
 app = "sl-resesok"
 primary_region = "arn"
 
@@ -8,21 +9,28 @@ primary_region = "arn"
   WEB_PORT = "8080"
   OTP_URL = "http://sl-otp.flycast"
   PLACES_URL = "https://navet-api.fly.dev"
+  IDLE_MIN = "60"
 
 [http_service]
   internal_port = 8080
   force_https = true
-  auto_stop_machines = "stop"
+  # Proxyn stänger inte av (appen gör det själv efter IDLE_MIN), men startar vid besök
+  auto_stop_machines = "off"
   auto_start_machines = true
-  min_machines_running = 1
+  min_machines_running = 0
 
   [[http_service.checks]]
     grace_period = "10s"
     interval = "30s"
     timeout = "5s"
     method = "GET"
-    path = "/"
+    path = "/healthz"
 
 [[vm]]
   size = "shared-cpu-1x"
   memory = "256mb"
+
+# Avstängning efter inaktivitet avslutar med kod 0: starta inte om då
+[[restart]]
+  policy = "on-failure"
+  retries = 5

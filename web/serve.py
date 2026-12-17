@@ -113,6 +113,41 @@ def deviations():
         return _dev["data"]
 HOST = os.environ.get("HOST", "127.0.0.1")
 
+# --- Uppvärmning och avstängning (på Fly) ---
+# När någon öppnar resesöket väcks OTP och navet-api direkt, så att de hinner starta medan sidan laddas.
+# Medan resesöket används hålls OTP vaken (Flys proxy stänger den annars efter några minuter utan sökningar).
+# Efter IDLE_MIN minuter utan anrop avslutar resesöket sig självt; OTP och navet-api stängs sedan av på egen hand.
+IDLE_MIN = float(os.environ.get("IDLE_MIN", "0"))
+KEEPALIVE_S = 240
+_senast = {"anrop": time.time(), "vackt": 0.0}
+
+
+def _ping(url, timeout=120):
+    try:
+        urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "resesok-uppvarmning"}), timeout=timeout).read(64)
+    except Exception:
+        pass
+
+
+def vack():
+    """Väck OTP och navet-api i bakgrunden (högst en gång per minut)."""
+    if time.time() - _senast["vackt"] < 60:
+        return
+    _senast["vackt"] = time.time()
+    for url in (OTP_URL + "/", PLACES_URL + "/api/health"):
+        threading.Thread(target=_ping, args=(url,), daemon=True).start()
+
+
+def _vakt():
+    while True:
+        time.sleep(KEEPALIVE_S)
+        idle = time.time() - _senast["anrop"]
+        if IDLE_MIN and idle > IDLE_MIN * 60:
+            print(f"Inga anrop på {IDLE_MIN:.0f} min, stänger av (Fly startar igen vid nästa besök)", flush=True)
+            os._exit(0)
+        if idle < max(IDLE_MIN * 60, 600):
+            _ping(OTP_URL + "/")
+
 
 class Handler(http.server.SimpleHTTPRequestHandler):
     def end_headers(self):
@@ -120,6 +155,15 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         super().end_headers()
 
     def do_GET(self):
+        if self.path == "/healthz":   # Flys hälsokontroll: räknas inte som aktivitet
+            self.send_response(200)
+            self.send_header("Content-Length", "2")
+            self.end_headers()
+            self.wfile.write(b"ok")
+            return
+        _senast["anrop"] = time.time()
+        if self.path.split("?")[0] in ("/", "/index.html", "/config.json"):
+            vack()
         if self.path.split("?")[0] == "/config.json":
             with open(os.path.join(ROOT, "config.json"), encoding="utf-8") as f:
                 cfg = json.load(f)
@@ -151,6 +195,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             super().do_GET()
 
     def do_POST(self):
+        _senast["anrop"] = time.time()
         if self.path.startswith("/otp/"):
             self.proxy()
         else:
@@ -178,12 +223,13 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.wfile.write(body)
 
     def log_message(self, fmt, *args):
-        if not self.path.startswith(("/otp/", "/config.json")) or "50" in str(args[1:2]):
+        if not self.path.startswith(("/otp/", "/config.json", "/healthz")) or "50" in str(args[1:2]):
             super().log_message(fmt, *args)
 
 
 if __name__ == "__main__":
     srv = http.server.ThreadingHTTPServer((HOST, PORT), partial(Handler, directory=ROOT))
+    threading.Thread(target=_vakt, daemon=True).start()
     print(f"Resesök: http://localhost:{PORT}  (OTP: {OTP_URL}, platsuppslag: {PLACES_URL})")
     try:
         srv.serve_forever()
