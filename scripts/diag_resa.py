@@ -6,7 +6,7 @@ import json, sys, urllib.request
 url, a, b = sys.argv[1:4]
 stegfritt = len(sys.argv) > 4
 (la, lo), (lb, lob) = [map(float, x.split(",")) for x in (a, b)]
-q = """query($a:Float!,$b:Float!,$c:Float!,$d:Float!,$w:Boolean!){ planConnection(origin:{location:{coordinate:{latitude:$a,longitude:$b}}}
+q = """query($a:CoordinateValue!,$b:CoordinateValue!,$c:CoordinateValue!,$d:CoordinateValue!,$w:Boolean!){ planConnection(origin:{location:{coordinate:{latitude:$a,longitude:$b}}}
  destination:{location:{coordinate:{latitude:$c,longitude:$d}}} first:3 locale:"sv"
  preferences:{accessibility:{wheelchair:{enabled:$w}}}){ edges{ node{ duration legs{ mode distance duration
  from{name lat lon stop{gtfsId platformCode}} to{name lat lon stop{gtfsId platformCode}} route{shortName}
