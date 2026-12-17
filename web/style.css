@@ -200,6 +200,7 @@ body.wmode .cost{display:block}
 .feat{list-style:none;margin:6px 0 0;padding:0;display:flex;flex-direction:column;gap:4px;font-size:var(--fs-small)}
 .feat li{display:flex;gap:8px;align-items:flex-start}
 .feat li > span:not([aria-hidden]){display:flex;flex-direction:column;padding-top:2px}
+.tl .tips{font-size:var(--fs-small);color:var(--text);background:var(--chip);border-radius:var(--r);padding:6px 10px;margin:6px 0}
 .feat li small{color:var(--muted);font-size:var(--fs-small)}
 .feat li span[aria-hidden]{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:4px;background:var(--chip);font-size:13px;flex:none}
 .feat li.lift span[aria-hidden]{background:var(--cta);color:var(--cta-ink)}

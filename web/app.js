@@ -544,6 +544,7 @@ function timelineHtml(t) {
           <div class="stopname"><span>${esc(l.from.name)}</span>${badge(l)}</div>
           <div class="meta">${platform(l.from, l)}</div>
           <div class="desc">${esc(li.name)} ${esc(li.n)}${l.headsign ? ` mot ${esc(l.headsign)}` : ""}${l.route?.agency?.name ? ` <span style="color:var(--muted)">· ${esc(l.route.agency.name)}</span>` : ""}</div>
+          ${l.navet?.tips ? `<div class="tips"><span aria-hidden="true">💡</span> ${esc(l.navet.tips)}</div>` : ""}
           ${legMessages(l).filter(m => m.at !== "to").map(msgHtml).join("")}
           ${stops.length ? `<details class="stops"><summary>Visa ${stops.length} ${stops.length === 1 ? "hållplats" : "hållplatser"}</summary><ol>${
             stops.map(s => `<li><span>${s.arrival ? timeHtml(s.arrival) : ""}</span><span>${esc(s.name)}</span></li>`).join("")}</ol></details>` : ""}

@@ -67,6 +67,28 @@ class Perrong:
             return avstand(p, self.pts[0])
         return min(avstand_till_strack(p, self.pts[i], self.pts[i + 1]) for i in range(len(self.pts) - 1))
 
+    def fraktion(self, p):
+        """0 = södra/västra änden, 1 = norra/östra."""
+        ax, ay = till_meter(self.b, self.a)
+        px, py = till_meter(p, self.a)
+        l2 = ax * ax + ay * ay
+        return max(0.0, min(1.0, (px * ax + py * ay) / l2)) if l2 else 0.5
+
+    def framat(self, p, tag):
+        """Läge räknat i tågets färdriktning: 0 = tågets bakre ände av perrongen, 1 = främre. None om okänt."""
+        if not tag or self.langd < 30:
+            return None
+        ax, ay = till_meter(self.b, self.a)
+        vx, vy = tag
+        nv, na = math.hypot(vx, vy), math.hypot(ax, ay)
+        if not nv or not na:
+            return None
+        cos = (vx * ax + vy * ay) / (nv * na)
+        if abs(cos) < 0.5:          # tåget går inte längs perrongen enligt geometrin: hoppa över
+            return None
+        t = self.fraktion(p)
+        return t if cos > 0 else 1 - t
+
     def lage(self, p):
         """'mitt på perrongen', 'i norra änden av perrongen' …"""
         if self.langd < 30:
@@ -127,7 +149,7 @@ class Stationsindex:
         nara = [q for q in self._nara(self.pgrid, p) if q.avstand(p) <= 20]
         return min(nara, key=lambda q: q.avstand(p)) if nara else None
 
-    def beskriv(self, steg, hallplatser, fran=None, till=None):
+    def beskriv(self, steg, hallplatser, fran=None, till=None, tag_fran=None, tag_till=None):
         f = steg.get("feature") or {}
         typ = f.get("__typename")
         if typ not in ("ElevatorUse", "EscalatorUse", "StairsUse") or steg.get("lat") is None:
@@ -149,12 +171,20 @@ class Stationsindex:
                 riktning = " upp" if under else " ned"
             elif till and till in perr.hallplatser:
                 riktning = " ned" if under else " upp"
+        f_tag, sida = None, None
+        if perr and fran and fran in perr.hallplatser:
+            f_tag, sida = perr.framat(ref_p, tag_fran), "fran"
+        elif perr and till and till in perr.hallplatser:
+            f_tag, sida = perr.framat(ref_p, tag_till), "till"
         if perr:
             lage = f" {perr.lage(ref_p)}{spar_text(perr.ref)}"
         else:
             upp = self.narmast("uppgangar", ref_p, 80)
             lage = f" vid uppgång {upp['namn']}" if upp and upp.get("namn") else ""
         ut = {"text": f"{ord_}{riktning}{lage}"}
+        if f_tag is not None:
+            ut["framat"] = round(f_tag, 2)
+            ut["text"] = vagledning(ord_, riktning, f_tag, sida, spar_text(perr.ref))
         if osm:
             if osm.get("beskrivning"):
                 ut["beskrivning"] = osm["beskrivning"]
@@ -167,6 +197,66 @@ class Stationsindex:
         return ut
 
 
+BESTAMD = {"Hiss": "hissen", "Rulltrappa": "rulltrappan", "Trappa": "trappan"}
+
+
+def vagledning(ord_, riktning, f, sida, spar):
+    """Text i tågets färdriktning. sida = 'fran' (man har klivit av tåget) eller 'till' (tåget man ska med)."""
+    obj = f"{BESTAMD[ord_]}{riktning}"
+    if sida == "fran":
+        if f >= 0.8:
+            return f"Gå i tågets färdriktning och ta {obj} i främre änden av perrongen"
+        if f >= 0.6:
+            return f"Gå en bit i tågets färdriktning och ta {obj}"
+        if f > 0.4:
+            return f"Ta {obj} mitt på perrongen"
+        if f > 0.2:
+            return f"Gå en bit bakåt, mot tågets slut, och ta {obj}"
+        return f"Gå bakåt, mot tågets slut, och ta {obj} i bakre änden av perrongen"
+    if 0.4 < f < 0.6:
+        return f"Ta {obj} till perrongen{spar} – du kommer ut mitt på perrongen"
+    del_ = "främre änden" if f >= 0.8 else "främre delen" if f >= 0.6 else "bakre delen" if f > 0.2 else "bakre änden"
+    return f"Ta {obj} till perrongen{spar} – du kommer ut i {del_}, räknat i färdriktningen för tåget du ska med"
+
+
+def avkoda_polyline(s):
+    pts, i, lat, lon = [], 0, 0, 0
+    while i < len(s):
+        for k in (0, 1):
+            r = sh = 0
+            while True:
+                b = ord(s[i]) - 63
+                i += 1
+                r |= (b & 31) << sh
+                sh += 5
+                if b < 32:
+                    break
+            d = ~(r >> 1) if r & 1 else r >> 1
+            if k == 0:
+                lat += d
+            else:
+                lon += d
+        pts.append((lat / 1e5, lon / 1e5))
+    return pts
+
+
+def tagriktning(leg, vid_slutet):
+    """Tågets riktning (meter, öst/nord) vid slutet eller början av ett transitben, ur benets geometri."""
+    if not leg or not leg.get("transitLeg"):
+        return None
+    pts = avkoda_polyline((leg.get("legGeometry") or {}).get("points") or "")
+    if len(pts) < 2:
+        return None
+    if vid_slutet:
+        b = pts[-1]
+        a = next((q for q in reversed(pts[:-1]) if avstand(q, b) >= 40), pts[0])
+    else:
+        a = pts[0]
+        b = next((q for q in pts[1:] if avstand(a, q) >= 40), pts[-1])
+    v = till_meter(b, a)
+    return v if math.hypot(*v) > 5 else None
+
+
 def annotera(svar, index):
     """Lägger till steg['navet'] i ett planConnection-svar. Returnerar antal beskrivna steg."""
     n = 0
@@ -175,13 +265,32 @@ def annotera(svar, index):
     except (KeyError, TypeError):
         return 0
     for e in kanter or []:
-        for leg in (e.get("node") or {}).get("legs") or []:
+        legs = (e.get("node") or {}).get("legs") or []
+        for i, leg in enumerate(legs):
+            if leg.get("transitLeg"):
+                continue
             hallplatser = [((leg.get(k) or {}).get("stop") or {}).get("gtfsId", "").split(":")[-1] for k in ("from", "to")]
+            fore = legs[i - 1] if i > 0 else None
+            efter = legs[i + 1] if i + 1 < len(legs) else None
+            tag_fran, tag_till = tagriktning(fore, True), tagriktning(efter, False)
+            forsta = None
             for s in leg.get("steps") or []:
-                b = index.beskriv(s, [h for h in hallplatser if h], hallplatser[0] or None, hallplatser[1] or None)
+                b = index.beskriv(s, [h for h in hallplatser if h], hallplatser[0] or None, hallplatser[1] or None, tag_fran, tag_till)
                 if b:
                     s["navet"] = b
                     n += 1
+                    if forsta is None and b.get("framat") is not None and b["text"].startswith(("Gå", "Ta")) and "räknat i" not in b["text"]:
+                        forsta = (b, s)
+            # Tips på tåget före: åk i den del av tåget som stannar närmast hissen/trappan
+            if forsta and fore and fore.get("transitLeg"):
+                b, s = forsta
+                f = b["framat"]
+                namn = (fore.get("to") or {}).get("name") or ""
+                obj = BESTAMD[{"ElevatorUse": "Hiss", "EscalatorUse": "Rulltrappa", "StairsUse": "Trappa"}[s["feature"]["__typename"]]]
+                if f >= 0.65:
+                    fore["navet"] = {"tips": f"Åk gärna i främre delen av tåget – {obj} vid {namn} ligger i främre änden av perrongen."}
+                elif f <= 0.35:
+                    fore["navet"] = {"tips": f"Åk gärna i bakre delen av tåget – {obj} vid {namn} ligger i bakre änden av perrongen."}
     return n
 
 

@@ -23,7 +23,7 @@ stegfritt = len(sys.argv) > 4
 (la, lo), (lb, lob) = [map(float, x.split(",")) for x in (a, b)]
 q = """query($a:CoordinateValue!,$b:CoordinateValue!,$c:CoordinateValue!,$d:CoordinateValue!,$w:Boolean!){ planConnection(origin:{location:{coordinate:{latitude:$a,longitude:$b}}}
  destination:{location:{coordinate:{latitude:$c,longitude:$d}}} first:3 locale:"sv"
- preferences:{accessibility:{wheelchair:{enabled:$w}}}){ edges{ node{ duration legs{ mode distance duration
+ preferences:{accessibility:{wheelchair:{enabled:$w}}}){ edges{ node{ duration legs{ mode transitLeg distance duration
  from{name lat lon stop{gtfsId platformCode}} to{name lat lon stop{gtfsId platformCode}} route{shortName}
  legGeometry{points length}
  steps{ relativeDirection streetName distance lat lon area
@@ -42,7 +42,9 @@ for n, e in enumerate(d["data"]["planConnection"]["edges"]):
         + (f" ({l['from']['name']} {(l['from']['stop'] or {}).get('platformCode') or ''} → {l['to']['name']} {(l['to']['stop'] or {}).get('platformCode') or ''})" if l["route"] else "")
         for l in legs))
     for i, l in enumerate(legs):
-        if l["mode"] != "WALK" or i in (0, len(legs) - 1):
+        if l.get("navet", {}).get("tips"):
+            print(f"  TIPS {l['route']['shortName'] if l['route'] else ''}: {l['navet']['tips']}")
+        if l["mode"] != "WALK":
             continue
         f, t = l["from"], l["to"]
         print(f"  BYTE {f['name']} {f['stop'] and f['stop']['platformCode']} → {t['name']} {t['stop'] and t['stop']['platformCode']}: "
