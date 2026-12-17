@@ -3,6 +3,21 @@
     python3 scripts/diag_resa.py <otp-graphql-url> <lat,lon> <lat,lon> [stegfritt]"""
 import json, sys, urllib.request
 
+
+def avkoda(s):
+    pts, i, lat, lon = [], 0, 0, 0
+    while i < len(s):
+        for k in (0, 1):
+            r = sh = 0
+            while True:
+                b = ord(s[i]) - 63; i += 1; r |= (b & 31) << sh; sh += 5
+                if b < 32: break
+            d = ~(r >> 1) if r & 1 else r >> 1
+            if k == 0: lat += d
+            else: lon += d
+        pts.append((round(lat / 1e5, 6), round(lon / 1e5, 6)))
+    return pts
+
 url, a, b = sys.argv[1:4]
 stegfritt = len(sys.argv) > 4
 (la, lo), (lb, lob) = [map(float, x.split(",")) for x in (a, b)]
@@ -29,6 +44,7 @@ for n, e in enumerate(d["data"]["planConnection"]["edges"]):
         f, t = l["from"], l["to"]
         print(f"  BYTE {f['name']} {f['stop'] and f['stop']['platformCode']} → {t['name']} {t['stop'] and t['stop']['platformCode']}: "
               f"{l['distance']:.0f} m, {l['duration']} s, geometri {l['legGeometry']['length']} punkter, {len(l['steps'])} steg")
+        print("     geometri:", avkoda(l["legGeometry"]["points"]))
         for s in l["steps"]:
             print(f"     {s['relativeDirection']:<14} {str(s['streetName'])[:40]:<40} {s['distance']:6.0f} m  {s['lat']:.6f},{s['lon']:.6f} {json.dumps(s['feature'], ensure_ascii=False) if s['feature'] else ''}")
             if s.get("navet"):
