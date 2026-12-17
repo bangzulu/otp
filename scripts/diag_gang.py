@@ -4,15 +4,20 @@
 import json, sys, urllib.request
 url, a, b = sys.argv[1:4]
 w = len(sys.argv) > 4
-q = """query($a:String!,$b:String!,$w:Boolean!){ planConnection(origin:{location:{stopLocation:{stopLocationId:$a}}}
- destination:{location:{stopLocation:{stopLocationId:$b}}} first:1 locale:"sv"
+def plats(x):
+    if "," in x:
+        la, lo = x.split(",")
+        return f"{{location:{{coordinate:{{latitude:{la},longitude:{lo}}}}}}}"
+    return f'{{location:{{stopLocation:{{stopLocationId:"{x}"}}}}}}'
+q = """query($w:Boolean!){ planConnection(origin:""" + plats(a) + """
+ destination:""" + plats(b) + """ first:1 locale:"sv"
  modes:{directOnly:true direct:[WALK]} preferences:{accessibility:{wheelchair:{enabled:$w}}}){ edges{ node{ duration legs{ mode distance duration
  from{name stop{gtfsId}} to{name stop{gtfsId}}
  steps{ relativeDirection streetName distance lat lon feature{ __typename
    ... on ElevatorUse{from{name level} to{name level} verticalDirection}
    ... on EscalatorUse{from{name level} to{name level} verticalDirection}
    ... on StairsUse{from{name level} to{name level} verticalDirection} } } } } } routingErrors{code} } }"""
-req = urllib.request.Request(url, data=json.dumps({"query": q, "variables": {"a": a, "b": b, "w": w}}).encode(), headers={"content-type": "application/json"})
+req = urllib.request.Request(url, data=json.dumps({"query": q, "variables": {"w": w}}).encode(), headers={"content-type": "application/json"})
 d = json.load(urllib.request.urlopen(req, timeout=120))
 pc = d.get("data", {}).get("planConnection") or {}
 print("fel:", d.get("errors"), pc.get("routingErrors"))

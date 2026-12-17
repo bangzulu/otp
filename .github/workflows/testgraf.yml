@@ -47,6 +47,10 @@ jobs:
         run: |
           python3 scripts/diag_resa.py http://localhost:8000/otp/gtfs/v1 59.2948,17.9338 59.3093,18.0805
           python3 scripts/diag_resa.py http://localhost:8000/otp/gtfs/v1 59.2948,17.9338 59.3093,18.0805 stegfritt
+      - name: Ut vid Skanstull, vanlig och stegfri
+        run: |
+          python3 scripts/diag_gang.py http://localhost:8000/otp/gtfs/v1 sl:9022001001521002 59.3093,18.0805
+          python3 scripts/diag_gang.py http://localhost:8000/otp/gtfs/v1 sl:9022001001521002 59.3093,18.0805 stegfritt
       - name: Odenplan → Gamla stan, stegfritt (byte T-Centralen)
         run: python3 scripts/diag_resa.py http://localhost:8000/otp/gtfs/v1 59.3429,18.0486 59.3233,18.0675 stegfritt
       - if: always()

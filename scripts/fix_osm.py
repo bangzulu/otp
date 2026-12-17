@@ -22,6 +22,8 @@
    hållplatsen till gatan ovanför en tunnelbanestation, och då försvinner hissar och rulltrappor ur resan.
    Kräver navets stops.json (lägen med linjer) som tredje argument.
 
+5. Skrivfel i level, t.ex. "-.2" i stället för "-2" (Skanstull). OTP läser det som −0,2 och hissen kopplas inte.
+
     python3 scripts/fix_osm.py in.osm.pbf out.osm.pbf [stops.json]
 """
 import json
@@ -157,7 +159,7 @@ class Fix(osmium.SimpleHandler):
     def __init__(self, writer, hissnoder, ensamma, extra_gtfs=None):
         super().__init__()
         self.w, self.hissnoder, self.ensamma, self.extra = writer, hissnoder, ensamma, extra_gtfs or {}
-        self.hissar, self.perronger, self.trappor, self.lagen = [], 0, [], 0
+        self.hissar, self.perronger, self.trappor, self.lagen, self.nivafel = [], 0, [], 0, 0
 
     def _med_gtfs(self, o):
         ids = gtfs_ids(o.tags)
@@ -177,6 +179,12 @@ class Fix(osmium.SimpleHandler):
         self.w.add_node(n.replace(tags=tags) if tags else n)
 
     def way(self, w):
+        niva = w.tags.get("level") or ""
+        if re.fullmatch(r"-\.\d", niva):
+            tags = {t.k: t.v for t in w.tags}
+            tags["level"] = "-" + niva[2:]
+            self.nivafel += 1
+            w = w.replace(tags=tags)
         if w.id in self.ensamma:
             tags = {t.k: t.v for t in w.tags}
             tags["wheelchair"] = "no"
@@ -228,7 +236,8 @@ def main(src, dst, stops_json=None):
     okanda = sum(1 for _, c, _ in ins.rulltrappor.values() if c in OKAND_RIKTNING)
     print(f"fix_osm: {len(fix.hissar)} hisspunkter på hisslinjer rättade; "
           f"{fix.perronger} perronger kopplade till GTFS-id (gtfs:stop_id) via netex, {fix.lagen} spårlägen till på närhet/spårnummer; "
-          f"{len(fix.trappor)} av {okanda} rulltrappor med okänd riktning är ensamma och räknas inte som stegfria")
+          f"{len(fix.trappor)} av {okanda} rulltrappor med okänd riktning är ensamma och räknas inte som stegfria; "
+          f"{fix.nivafel} skrivfel i level rättade")
 
 
 if __name__ == "__main__":

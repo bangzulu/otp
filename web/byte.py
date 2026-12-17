@@ -182,7 +182,7 @@ class Stationsindex:
             return f"{streck} uppgången"
         return f"uppgång {gata}" if gata else None
 
-    def beskriv(self, steg, hallplatser, fran=None, till=None, tag_fran=None, tag_till=None):
+    def beskriv(self, steg, hallplatser, fran=None, till=None, tag_fran=None, tag_till=None, utan_perrong=False):
         f = steg.get("feature") or {}
         typ = f.get("__typename")
         if typ not in ("ElevatorUse", "EscalatorUse", "StairsUse") or steg.get("lat") is None:
@@ -195,7 +195,7 @@ class Stationsindex:
         }[typ]
         riktning = {"UP": " upp", "DOWN": " ned"}.get(f.get("verticalDirection"), "")
         ref_p = osm.get("p") or osm["a"] if osm else p
-        perr = self.perrong(ref_p, hallplatser) or (self.perrong(osm["b"], hallplatser) if osm and "b" in osm else None)
+        perr = None if utan_perrong else (self.perrong(ref_p, hallplatser) or (self.perrong(osm["b"], hallplatser) if osm and "b" in osm else None))
         if not riktning and perr:
             # OTP vet inte riktningen (trappor och rulltrappor utan incline). Från en perrong under mark går man
             # upp och till den ned; från en perrong i marknivå till en gång under spåren tvärtom.
@@ -325,8 +325,17 @@ def annotera(svar, index):
             efter = legs[i + 1] if i + 1 < len(legs) else None
             tag_fran, tag_till = tagriktning(fore, True), tagriktning(efter, False)
             forsta = None
-            for s in leg.get("steps") or []:
-                b = index.beskriv(s, [h for h in hallplatser if h], hallplatser[0] or None, hallplatser[1] or None, tag_fran, tag_till)
+            vert = [s for s in leg.get("steps") or [] if (s.get("feature") or {}).get("__typename") in ("ElevatorUse", "EscalatorUse", "StairsUse")]
+            for k, s in enumerate(vert):
+                # Bara nivåbytet närmast perrongen beskrivs i förhållande till perrongen och tåget; övriga (biljetthall,
+                # gatuplan) beskrivs för sig, annars blir det "i främre änden av perrongen" om en trappa ute på gatan.
+                kant_fran = k == 0 and hallplatser[0]
+                kant_till = k == len(vert) - 1 and hallplatser[1]
+                if kant_fran or kant_till:
+                    b = index.beskriv(s, [h for h in hallplatser if h], hallplatser[0] if kant_fran else None,
+                                      hallplatser[1] if kant_till else None, tag_fran, tag_till)
+                else:
+                    b = index.beskriv(s, [], None, None, None, None, utan_perrong=True)
                 if b:
                     s["navet"] = b
                     n += 1
