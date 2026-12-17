@@ -186,17 +186,17 @@ def annotera(svar, index):
 
 
 class Laddare:
-    """Läser stationer.json från fil eller URL och läser om den en gång per dygn."""
+    """Läser stationer.json från fil eller URL och läser om den var 6:e timme (indexet byggs om varje natt)."""
 
     def __init__(self, fil, url):
         self.fil, self.url, self.index, self.laddad = fil, url, None, 0.0
         self._lock = threading.Lock()
 
     def hamta(self):
-        if self.index and time.time() - self.laddad < 86400:
+        if self.index and time.time() - self.laddad < 6 * 3600:
             return self.index
         with self._lock:
-            if self.index and time.time() - self.laddad < 86400:
+            if self.index and time.time() - self.laddad < 6 * 3600:
                 return self.index
             data = None
             try:
@@ -214,5 +214,5 @@ class Laddare:
                 print(f"Stationsindex: {len(self.index.perronger)} perronger", flush=True)
                 self.laddad = time.time()
             else:
-                self.laddad = time.time() - 86400 + 600   # försök igen om 10 min
+                self.laddad = time.time() - 6 * 3600 + 600   # försök igen om 10 min
             return self.index
