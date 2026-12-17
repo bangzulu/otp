@@ -1,3 +1,5 @@
 *
 !config/router-config.json
 !work/graph.obj
+!web
+web/__pycache__
