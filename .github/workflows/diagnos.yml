@@ -1,4 +1,4 @@
-# Kör en resa mot OTP på Fly (via resesöket) och skriver bytenas steg, hissar och rulltrappor i loggen. (Kör igen vid ändring.)
+# Kör en resa mot OTP på Fly (via resesöket) och skriver bytenas steg, hissar och rulltrappor i loggen.
 name: Diagnos resa
 on:
   workflow_dispatch:
