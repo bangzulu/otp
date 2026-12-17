@@ -213,7 +213,13 @@ class Stationsindex:
             lage = f" {perr.lage(ref_p)}{spar_text(perr.ref)}"
         else:
             upp = self.narmast("uppgangar", ref_p, 80)
-            lage = f" vid uppgång {upp['namn']}" if upp and upp.get("namn") else ""
+            st = min(self.stationer, key=lambda s_: avstand(s_["p"], ref_p), default=None) if upp else None
+            if upp and upp.get("gata"):
+                lage = f" vid uppgången mot {upp['gata']}"
+            elif upp and upp.get("namn") and not (st and st.get("namn") == upp["namn"]):
+                lage = f" vid uppgång {upp['namn']}"
+            else:
+                lage = ""
         ut = {"text": f"{ord_}{riktning}{lage}"}
         if f_tag is not None:
             ut["framat"] = round(f_tag, 2)
