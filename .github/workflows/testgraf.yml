@@ -1,0 +1,44 @@
+# Bygger en liten testgraf (innerstadens OSM + bara tunnelbana) och kör resor mot den, med resesökets
+# bytesbeskrivningar. Snabb kontroll av ändringar i fix_osm.py, build-config och web/byte.py (ca 5 min).
+name: Testgraf
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/workflows/testgraf.yml", "scripts/filtrera_gtfs.py", "scripts/fix_osm.py", "config/build-config.json", "web/byte.py"]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Data
+        run: |
+          mkdir -p t
+          curl -fsSL -o t/full.zip https://github.com/bangzulu/navet/releases/latest/download/gtfs.zip
+          python3 scripts/filtrera_gtfs.py t/full.zip t/sl-gtfs.zip && rm t/full.zip
+          curl -fsSL -o t/raw.osm.pbf https://github.com/bangzulu/otp/releases/download/osm/innerstad.osm.pbf
+          python3 -m venv .venv && .venv/bin/pip -q install osmium
+          .venv/bin/python scripts/fix_osm.py t/raw.osm.pbf t/stockholm.osm.pbf && rm t/raw.osm.pbf
+          .venv/bin/python scripts/stationer.py t/stockholm.osm.pbf stationer.json
+          cp config/build-config.json t/ && cp config/router-config.static.json t/router-config.json
+      - name: Graf
+        run: |
+          docker run --rm -e JAVA_TOOL_OPTIONS=-Xmx6g -v "$PWD/t:/var/opentripplanner" \
+            docker.io/opentripplanner/opentripplanner:$(make -s print-OTP_VERSION) --build --save 2>&1 | tee build.log | grep -E "OSM references|ERROR|Exception" || true
+          ls -lh t/graph.obj
+      - name: Starta OTP och resesöket
+        run: |
+          docker run -d --name otp -p 8080:8080 -e JAVA_TOOL_OPTIONS=-Xmx4g -v "$PWD/t:/var/opentripplanner" \
+            docker.io/opentripplanner/opentripplanner:$(make -s print-OTP_VERSION) --load --serve
+          for i in $(seq 1 60); do curl -fs -o /dev/null localhost:8080/otp/ && break; sleep 3; done
+          STATIONER=$PWD/stationer.json OTP_URL=http://localhost:8080 WEB_PORT=8000 nohup python3 web/serve.py > web.log 2>&1 &
+          sleep 3
+      - name: Bandhagen → Bredäng
+        run: python3 scripts/diag_resa.py http://localhost:8000/otp/gtfs/v1 59.2704,18.0494 59.2948,17.9338
+      - name: Bandhagen → Bredäng, stegfritt
+        run: python3 scripts/diag_resa.py http://localhost:8000/otp/gtfs/v1 59.2704,18.0494 59.2948,17.9338 stegfritt
+      - name: Odenplan → Gamla stan, stegfritt (byte T-Centralen)
+        run: python3 scripts/diag_resa.py http://localhost:8000/otp/gtfs/v1 59.3429,18.0486 59.3233,18.0675 stegfritt
+      - if: always()
+        run: tail -20 web.log; grep -iE "boarding|platform" build.log | head -20
