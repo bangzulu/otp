@@ -33,7 +33,7 @@ data: $(VENV)/bin/python
 ## Bygg graph.obj i work/
 graph:
 	cp config/build-config.json $(WORK)/
-	# Bygget behöver ingen realtid; realtidskonfigen kräver TRAFIKLAB_RT_KEY och stoppar annars bygget
+	# Bygget behöver ingen realtid
 	cp config/router-config.static.json $(WORK)/router-config.json
 	docker run --rm \
 		-e JAVA_TOOL_OPTIONS=-Xmx$(BUILD_HEAP) \
@@ -45,7 +45,7 @@ router:
 ifeq ($(RT),0)
 	cp config/router-config.static.json $(WORK)/router-config.json
 else
-	@test -n "$(TRAFIKLAB_RT_KEY)" || (echo "Sätt TRAFIKLAB_RT_KEY i .env, eller kör med RT=0" && exit 1)
+	# Realtid via navet-api (ingen nyckel; navet håller Trafiklab-kvoten)
 	cp config/router-config.json $(WORK)/router-config.json
 endif
 
@@ -62,7 +62,6 @@ serve: check-graph router
 	docker run --rm -it --name otp \
 		-p $(PORT):8080 \
 		-e JAVA_TOOL_OPTIONS=-Xmx$(SERVE_HEAP) \
-		-e TRAFIKLAB_RT_KEY \
 		-v "$(WORK):/var/opentripplanner" \
 		$(OTP_IMAGE) --load --serve
 
@@ -82,14 +81,13 @@ image:
 run-image:
 	docker run --rm -it -p $(PORT):8080 \
 		-e JAVA_TOOL_OPTIONS=-Xmx$(SERVE_HEAP) \
-		-e TRAFIKLAB_RT_KEY \
 		$(IMAGE)
 
 ## Hämta nattens färdiga image från GitHub (graf inbakad) – ingen egen grafbyggning behövs
 pull:
 	docker pull $(GHCR_IMAGE)
 
-## Kör nattens image lokalt på http://localhost:$(PORT) (med realtid om TRAFIKLAB_RT_KEY finns i .env)
+## Kör nattens image lokalt på http://localhost:$(PORT) (realtid via navet-api)
 run-ghcr: pull
 	$(MAKE) run-image IMAGE=$(GHCR_IMAGE)
 

@@ -1,6 +1,6 @@
 {
   "otp": "",
-  "places": "https://platsuppslag.fly.dev",
+  "places": "https://navet-api.fly.dev",
   "hideAlerts": [
     {
       "header": "^Skylt\\b.*trygghet",

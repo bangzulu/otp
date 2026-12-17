@@ -33,19 +33,19 @@
       "type": "stop-time-updater",
       "feedId": "sl",
       "frequency": "30s",
-      "url": "https://opendata.samtrafiken.se/gtfs-rt/sl/TripUpdates.pb?key=${TRAFIKLAB_RT_KEY}"
+      "url": "https://navet-api.fly.dev/v1/rt/TripUpdates.pb"
     },
     {
       "type": "real-time-alerts",
       "feedId": "sl",
-      "frequency": "60s",
-      "url": "https://opendata.samtrafiken.se/gtfs-rt/sl/ServiceAlerts.pb?key=${TRAFIKLAB_RT_KEY}"
+      "frequency": "120s",
+      "url": "https://navet-api.fly.dev/v1/rt/ServiceAlerts.pb"
     },
     {
       "type": "vehicle-positions",
       "feedId": "sl",
       "frequency": "60s",
-      "url": "https://opendata.samtrafiken.se/gtfs-rt/sl/VehiclePositions.pb?key=${TRAFIKLAB_RT_KEY}"
+      "url": "https://navet-api.fly.dev/v1/rt/VehiclePositions.pb"
     }
   ]
 }

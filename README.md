@@ -9,7 +9,7 @@ data (navets GTFS + Geofabrik) → graf (work/graph.obj) → image (OTP + graf) 
 
 ## Snabbast: nattens färdiga graf
 
-Ingen egen grafbyggning. Kräver bara Docker Desktop (minst 7 GB RAM) och `TRAFIKLAB_RT_KEY` i `.env` för realtid.
+Ingen egen grafbyggning och inga nycklar: realtiden kommer från navet-api. Kräver bara Docker Desktop (minst 7 GB RAM).
 
 ```bash
 make run-ghcr               # hämtar ghcr.io/bangzulu/otp:latest och startar OTP på http://localhost:8080
@@ -23,7 +23,6 @@ Imagen finns för både Apple-chip (arm64) och Intel/NAS/Fly (amd64).
 Krav: Docker Desktop (ge den minst 10 GB RAM under Settings → Resources), `brew install osmium-tool`, python3 (`make data` skapar själv en `.venv` med pyosmium).
 
 ```bash
-cp .env.example .env        # fyll i TRAFIKLAB_RT_KEY (realtid)
 make data                   # SL-GTFS (från navet) + OSM-utdrag för länet → work/
 make graph                  # bygger work/graph.obj
 make serve                  # http://localhost:8080 (med realtid)
@@ -85,13 +84,10 @@ make image && make run-image
 
 ### Trafiklab-kvot
 
-| | Bronze | Silver |
-|---|---|---|
-| Static (nedladdningar/mån) | 50 | 250 |
-| Realtid (anrop/mån) | 30 000 | 2 000 000 |
-
-- Statisk GTFS kommer från navets datarelease och drar ingen kvot här. `make data` hoppar ändå över nedladdningen om filen är yngre än 20 h (`FORCE=1` tvingar).
-- Med realtid på drar OTP ca 4 anrop/min (≈ 125 h körning/mån på Bronze). För att köra dygnet runt behövs Silver.
+OTP drar ingen egen kvot. Statisk GTFS kommer från navets datarelease och realtid från navet-api
+([bangzulu/navet](https://github.com/bangzulu/navet)), som hämtar från Trafiklab högst var 30:e sekund (ServiceAlerts
+var 120:e) och fördelar Bronze-kvoten (30 000/månad) över alla prototyper. När kvoten är slut för stunden får OTP
+senast hämtade data.
 
 ## GitHub Actions (nattlig graf)
 
@@ -111,7 +107,6 @@ Secrets/variabler (Settings → Secrets and variables → Actions):
 
 ```bash
 cd deploy/nas
-echo "TRAFIKLAB_RT_KEY=…" > .env
 docker login ghcr.io          # PAT med read:packages om paketet är privat
 docker compose up -d
 ```
@@ -124,7 +119,6 @@ Nå den utifrån via Tailscale eller Cloudflare Tunnel, ingen portforward.
 
 ```bash
 fly apps create <appnamn>                 # och ändra app i deploy/fly/fly.toml
-fly secrets set TRAFIKLAB_RT_KEY=… -a <appnamn>
 ```
 
 Lägg sedan `FLY_API_TOKEN` (`fly tokens create deploy -a <appnamn>`) och `FLY_APP` i GitHub. Actions deployar då varje natt.
@@ -135,4 +129,4 @@ Standard är auto-stop (billigt, men långsam kallstart). Sätt `min_machines_ru
 - **Version:** `OTP_VERSION` i `Makefile`. Grafen måste byggas med samma version som den körs med, vilket imagen garanterar.
 - **Område:** `OSM_BBOX` (lon_min,lat_min,lon_max,lat_max) i `scripts/fetch-data.sh`.
 - **Tidsfönster:** `transitServiceStart/End` i `config/build-config.json` (−2 d … +45 d håller nere RAM-behovet).
-- **Realtid:** frekvenser i `config/router-config.json`. Nyckeln läses från miljövariabeln `TRAFIKLAB_RT_KEY`.
+- **Realtid:** frekvenser i `config/router-config.json`. Flödena kommer från navet-api (`https://navet-api.fly.dev/v1/rt/…`), som håller Trafiklab-nyckeln och kvotvakten.

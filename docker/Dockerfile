@@ -6,7 +6,7 @@ FROM docker.io/opentripplanner/opentripplanner:${OTP_VERSION}
 COPY config/router-config.json /var/opentripplanner/router-config.json
 COPY work/graph.obj /var/opentripplanner/graph.obj
 
-# Realtidsnyckeln sätts vid körning: -e TRAFIKLAB_RT_KEY=… / fly secrets / .env på NAS:en
+# Realtid hämtas från navet-api (ingen nyckel)
 ENV JAVA_TOOL_OPTIONS="-Xmx4g"
 EXPOSE 8080
 CMD ["--load", "--serve"]
