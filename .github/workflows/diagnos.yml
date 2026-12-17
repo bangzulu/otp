@@ -1,0 +1,19 @@
+# Kör en resa mot OTP på Fly (via resesöket) och skriver bytenas steg, hissar och rulltrappor i loggen.
+name: Diagnos resa
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/workflows/diagnos.yml", "scripts/diag_resa.py"]
+jobs:
+  resa:
+    runs-on: ubuntu-latest
+    env:
+      U: https://sl-resesok.fly.dev/otp/gtfs/v1
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bandhagen → Bredäng
+        run: |
+          python3 scripts/diag_resa.py $U 59.2704,18.0494 59.2948,17.9338 || (sleep 30; python3 scripts/diag_resa.py $U 59.2704,18.0494 59.2948,17.9338)
+      - name: Bandhagen → Bredäng, stegfritt
+        run: python3 scripts/diag_resa.py $U 59.2704,18.0494 59.2948,17.9338 stegfritt

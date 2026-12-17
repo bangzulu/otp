@@ -1,0 +1,33 @@
+#!/usr/bin/env python3
+"""Skriver ut gångsträckorna (byten) i en resa från OTP, med steg och hissar/rulltrappor.
+    python3 scripts/diag_resa.py <otp-graphql-url> <lat,lon> <lat,lon> [stegfritt]"""
+import json, sys, urllib.request
+
+url, a, b = sys.argv[1:4]
+stegfritt = len(sys.argv) > 4
+(la, lo), (lb, lob) = [map(float, x.split(",")) for x in (a, b)]
+q = """query($a:Float!,$b:Float!,$c:Float!,$d:Float!,$w:Boolean!){ planConnection(origin:{location:{coordinate:{latitude:$a,longitude:$b}}}
+ destination:{location:{coordinate:{latitude:$c,longitude:$d}}} first:3 locale:"sv"
+ preferences:{accessibility:{wheelchair:{enabled:$w}}}){ edges{ node{ duration legs{ mode distance duration
+ from{name lat lon stop{gtfsId platformCode}} to{name lat lon stop{gtfsId platformCode}} route{shortName}
+ legGeometry{points length}
+ steps{ relativeDirection streetName distance lat lon area
+   feature{ __typename ... on ElevatorUse{from{name level} to{name level} verticalDirection}
+     ... on EscalatorUse{from{name level} to{name level} verticalDirection}
+     ... on StairsUse{from{name level} to{name level} verticalDirection}
+     ... on Entrance{name publicCode entranceId} } } } } } } }"""
+body = json.dumps({"query": q, "variables": {"a": la, "b": lo, "c": lb, "d": lob, "w": stegfritt}}).encode()
+req = urllib.request.Request(url, data=body, headers={"content-type": "application/json"})
+d = json.load(urllib.request.urlopen(req, timeout=150))
+if "errors" in d: print(d["errors"]); sys.exit(1)
+for n, e in enumerate(d["data"]["planConnection"]["edges"]):
+    legs = e["node"]["legs"]
+    print(f"--- Resa {n+1}: {e['node']['duration']//60} min: " + " · ".join(l["mode"] + (l["route"]["shortName"] if l["route"] else "") for l in legs))
+    for i, l in enumerate(legs):
+        if l["mode"] != "WALK" or i in (0, len(legs) - 1):
+            continue
+        f, t = l["from"], l["to"]
+        print(f"  BYTE {f['name']} {f['stop'] and f['stop']['platformCode']} → {t['name']} {t['stop'] and t['stop']['platformCode']}: "
+              f"{l['distance']:.0f} m, {l['duration']} s, geometri {l['legGeometry']['length']} punkter, {len(l['steps'])} steg")
+        for s in l["steps"]:
+            print(f"     {s['relativeDirection']:<14} {str(s['streetName'])[:40]:<40} {s['distance']:6.0f} m  {s['lat']:.6f},{s['lon']:.6f} {json.dumps(s['feature'], ensure_ascii=False) if s['feature'] else ''}")
