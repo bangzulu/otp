@@ -223,5 +223,8 @@ body.wmode .cost{display:block}
 
 footer.site{background:var(--topbar);color:var(--topbar-ink);font-size:var(--fs-small);padding:24px 0}
 
-/* Dark Matter är väldigt mörk; ljusa upp den något men behåll stilen */
-.karta-mork { filter: brightness(1.6) contrast(.85); }
+/* Kartbakgrund i CARTO-stil. OSM-bilder: ljus = gråskala (som Positron), mörk = inverterad mörkgrå (som Dark Matter
+   men något ljusare). Med CARTO-nyckel ljusas Dark Matter bara upp lite. */
+.karta-ljus { filter: grayscale(.85) contrast(.9) brightness(1.05); }
+.karta-mork { filter: invert(1) hue-rotate(180deg) grayscale(.85) brightness(.95) contrast(.85); }
+.karta-mork.carto { filter: brightness(1.5) contrast(.88); }

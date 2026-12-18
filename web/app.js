@@ -607,11 +607,14 @@ function drawMap(t) {
   if (!window.L) return;
   const dark = matchMedia("(prefers-color-scheme: dark)").matches;
   map = L.map("map", { zoomControl: true, scrollWheelZoom: false, attributionControl: true });
-  // CARTO Positron (ljust läge) / Dark Matter (mörkt läge, lite uppljusat i CSS: .karta-mork). Nyckel är valfri.
-  const nyckel = cfg.cartoKey ? `?key=${encodeURIComponent(cfg.cartoKey)}` : "";
-  L.tileLayer(`https://{s}.basemaps.cartocdn.com/rastertiles/${dark ? "dark_all" : "light_all"}/{z}/{x}/{y}{r}.png${nyckel}`, {
-    subdomains: "abcd", maxZoom: 19, className: dark ? "karta-mork" : "",
-    attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, © <a href="https://carto.com/attributions">CARTO</a>',
+  // Med CARTO-nyckel: Positron/Dark Matter. Utan (som på Fly): OpenStreetMaps kartbilder, färgade i CSS till
+  // samma stil – gråskala i ljust läge, inverterad mörkgrå i mörkt läge (.karta-ljus / .karta-mork i style.css).
+  const stil = dark ? "karta-mork" : "karta-ljus";
+  if (cfg.cartoKey) L.tileLayer(`https://basemaps.cartocdn.com/rastertiles/${dark ? "dark_all" : "light_all"}/{z}/{x}/{y}{r}.png?key=${encodeURIComponent(cfg.cartoKey)}`, {
+    maxZoom: 19, className: dark ? "karta-mork carto" : "", attribution: "© OpenStreetMap contributors, © CARTO",
+  }).addTo(map);
+  else L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19, className: stil, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
   }).addTo(map);
   const bounds = [];
   for (const l of t.legs) {
