@@ -23,7 +23,9 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 OTP_URL = os.environ.get("OTP_URL", "http://localhost:8080").rstrip("/")
 PLACES_URL = os.environ.get("PLACES_URL", "https://navet-api.fly.dev").rstrip("/")
 PORT = int(os.environ.get("WEB_PORT", "8000"))
-CARTO_KEY = os.environ.get("CARTO_KEY", "")
+CARTO_KEY = os.environ.get("CARTO_KEY", "").strip().strip('"\'')
+if CARTO_KEY.startswith("CARTO_KEY="):      # hela .env-raden inklistrad som secret
+    CARTO_KEY = CARTO_KEY[len("CARTO_KEY="):].strip().strip('"\'')
 
 # --- Störningar från SL Deviations (samma källa som sl.se/trafiklaget), samma regler som i tabellen ---
 DEVIATIONS_URL = os.environ.get("DEVIATIONS_URL", "https://deviations.integration.sl.se/v1/messages?future=false")
