@@ -31,7 +31,7 @@ q = """query($a:CoordinateValue!,$b:CoordinateValue!,$c:CoordinateValue!,$d:Coor
      ... on EscalatorUse{from{name level} to{name level} verticalDirection}
      ... on StairsUse{from{name level} to{name level} verticalDirection}
      ... on Entrance{name publicCode entranceId} } } } } } } }"""
-body = json.dumps({"query": q, "variables": {"a": la, "b": lo, "c": lb, "d": lob, "w": stegfritt, "r": 4.0 if stegfritt else 2.5, "bc": 300 if stegfritt else 600}}  # samma som web/app.js).encode()
+body = json.dumps({"query": q, "variables": {"a": la, "b": lo, "c": lb, "d": lob, "w": stegfritt, "r": 4.0 if stegfritt else 2.5, "bc": 300 if stegfritt else 600}}).encode()  # r/bc: samma som web/app.js
 req = urllib.request.Request(url, data=body, headers={"content-type": "application/json"})
 d = json.load(urllib.request.urlopen(req, timeout=150))
 if "errors" in d: print(d["errors"]); sys.exit(1)
