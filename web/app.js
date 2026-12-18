@@ -224,6 +224,8 @@ function readForm() {
   };
 }
 
+const STEGFRITT_GANG = { reluctance: 4, boardCost: 300 };
+
 function variables(s, page = {}) {
   const loc = v => ({ label: v.name, location: { coordinate: { latitude: v.lat, longitude: v.lon } } });
   const n = W.page();
@@ -240,7 +242,12 @@ function variables(s, page = {}) {
   if (s.f.slack) transfer.slack = s.f.slack;
   const prefs = {};
   if (Object.keys(transfer).length) prefs.transit = { transfer };
-  if (s.f.wheelchair) prefs.accessibility = { wheelchair: { enabled: true } };
+  if (s.f.wheelchair) {
+    prefs.accessibility = { wheelchair: { enabled: true } };
+    // Stegfritt: långa promenader väger tyngre och påstigningar lättare, så att OTP hellre byter och tar hissen
+    // än låter någon rulla 1,5 km. Reglagen under Viktning går före (W.apply nedan).
+    prefs.street = { walk: { ...STEGFRITT_GANG } };
+  }
   if (Object.keys(prefs).length) vars.prefs = prefs;
   if (s.via) vars.via = [{ visit: { label: s.via.name, coordinate: { latitude: s.via.lat, longitude: s.via.lon } } }];
   return W.apply(vars);

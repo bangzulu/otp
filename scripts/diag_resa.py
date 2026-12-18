@@ -21,9 +21,9 @@ def avkoda(s):
 url, a, b = sys.argv[1:4]
 stegfritt = len(sys.argv) > 4
 (la, lo), (lb, lob) = [map(float, x.split(",")) for x in (a, b)]
-q = """query($a:CoordinateValue!,$b:CoordinateValue!,$c:CoordinateValue!,$d:CoordinateValue!,$w:Boolean!){ planConnection(origin:{location:{coordinate:{latitude:$a,longitude:$b}}}
+q = """query($a:CoordinateValue!,$b:CoordinateValue!,$c:CoordinateValue!,$d:CoordinateValue!,$w:Boolean!,$r:Reluctance!,$bc:Cost!){ planConnection(origin:{location:{coordinate:{latitude:$a,longitude:$b}}}
  destination:{location:{coordinate:{latitude:$c,longitude:$d}}} first:3 locale:"sv"
- preferences:{accessibility:{wheelchair:{enabled:$w}}}){ edges{ node{ duration legs{ mode transitLeg distance duration
+ preferences:{accessibility:{wheelchair:{enabled:$w}} street:{walk:{reluctance:$r boardCost:$bc}}}){ edges{ node{ duration generalizedCost legs{ mode transitLeg distance duration
  from{name lat lon stop{gtfsId platformCode}} to{name lat lon stop{gtfsId platformCode}} route{shortName}
  legGeometry{points length}
  steps{ relativeDirection streetName distance lat lon area
@@ -31,13 +31,13 @@ q = """query($a:CoordinateValue!,$b:CoordinateValue!,$c:CoordinateValue!,$d:Coor
      ... on EscalatorUse{from{name level} to{name level} verticalDirection}
      ... on StairsUse{from{name level} to{name level} verticalDirection}
      ... on Entrance{name publicCode entranceId} } } } } } } }"""
-body = json.dumps({"query": q, "variables": {"a": la, "b": lo, "c": lb, "d": lob, "w": stegfritt}}).encode()
+body = json.dumps({"query": q, "variables": {"a": la, "b": lo, "c": lb, "d": lob, "w": stegfritt, "r": 4.0 if stegfritt else 2.5, "bc": 300 if stegfritt else 600}}  # samma som web/app.js).encode()
 req = urllib.request.Request(url, data=body, headers={"content-type": "application/json"})
 d = json.load(urllib.request.urlopen(req, timeout=150))
 if "errors" in d: print(d["errors"]); sys.exit(1)
 for n, e in enumerate(d["data"]["planConnection"]["edges"]):
     legs = e["node"]["legs"]
-    print(f"--- Resa {n+1}: {e['node']['duration']//60} min: " + " · ".join(
+    print(f"--- Resa {n+1}: {e['node']['duration']//60} min, kostnad {e['node'].get('generalizedCost')}: " + " · ".join(
         l["mode"] + (l["route"]["shortName"] if l["route"] else "")
         + (f" ({l['from']['name']} {(l['from']['stop'] or {}).get('platformCode') or ''} → {l['to']['name']} {(l['to']['stop'] or {}).get('platformCode') or ''})" if l["route"] else "")
         for l in legs))

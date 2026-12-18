@@ -65,7 +65,9 @@ Med Viktning öppen visas OTP:s kostnad och resesökets poäng per resa.
 **Stegfritt:** SL:s GTFS saknar uppgift om rullstolsåtkomst för hållplatserna, så `routingDefaults.wheelchairAccessibility` i
 router-config släpper igenom okända hållplatser och turer utan extra kostnad (`unknownCost: 0`). Med en kostnad per okänd
 hållplats och tur blev varje byte så dyrt att OTP hellre lät folk gå 1,6 km (Slussen → Gotlandsgatan i stället för byte till
-Skanstull). Om vägen är stegfri avgör OSM-gångnätet (hissar, trappor, rulltrappor).
+Skanstull). Om vägen är stegfri avgör OSM-gångnätet (hissar, trappor, rulltrappor). Med stegfritt skickar resesöket
+dessutom `walk.reluctance` 4 och `walk.boardCost` 300 (i stället för 2,5 och 600), så att byte + hiss väger lättare än en lång
+promenad. Reglagen under Viktning går före.
 `transferRequests` i build-config beräknar även stegfria byten. Gångsträckorna visar hissar, rulltrappor, trappor och entréer
 från OSM (t.ex. Stadshagen, där hissar och rulltrappor har SL:s referensnummer).
 `scripts/fix_osm.py` körs i `make data` och rättar hisslinjer (`highway=elevator` på en way) vars punkter också är taggade
