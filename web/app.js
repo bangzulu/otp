@@ -157,6 +157,7 @@ function autoSearch() {
   $("search").requestSubmit();
 }
 big.on("click", e => {
+  if (mode !== "sok") return;
   const div = document.createElement("div");
   div.className = "mapchoice";
   div.innerHTML = `<button type="button" data-w="from">Res från här</button><button type="button" data-w="to">Res hit</button>`;
@@ -175,9 +176,9 @@ big.on("click", e => {
 let hoverKey = null;
 function drawTrips(fit = false) {
   tripsLayer.clearLayers();
-  const trips = state.trips || [];
-  if (!trips.length) { if (fit) fitPins(); return; }
-  const sel = state.open || hoverKey;
+  const trips = mode === "folj" && follow ? [follow.trip] : mode === "sok" ? state.trips || [] : [];
+  if (!trips.length) { if (fit && mode === "sok") fitPins(); drawVehicles(); return; }
+  const sel = mode === "folj" ? tripKey(follow.trip) : state.open || hoverKey;
   const gang = UI.farg("var(--muted)"), prick = UI.farg("var(--page)"), gra = UI.farg("var(--neutral)");
   const all = [], selPts = [];
   const order = [...trips].sort((a, b) => (tripKey(a) === sel) - (tripKey(b) === sel));   // vald sist = överst
@@ -201,12 +202,15 @@ function drawTrips(fit = false) {
       }
       L.polyline(pts, { ...opt, color: "#000", weight: 18, opacity: 0 }).addTo(grp);   // större klickyta
     }
+    if (mode === "sok") {
     grp.on("click", () => openTrip(k));
     grp.on("mouseover", () => { if (!state.open && hoverKey !== k) { hoverKey = k; markHover(); drawTrips(); } });
     grp.on("mouseout", () => { if (!state.open && hoverKey === k) { hoverKey = null; markHover(); drawTrips(); } });
+    }
     grp.addTo(tripsLayer);
   }
-  if (fit) big.fitBounds(L.latLngBounds(selPts.length ? selPts : all), { padding: [40, 40] });
+  if (fit && !(mode === "folj" && gps.on && gps.follow)) big.fitBounds(L.latLngBounds(selPts.length ? selPts : all), { padding: [40, 40] });
+  drawVehicles();
 }
 function markHover() {
   for (const el of document.querySelectorAll(".trip")) el.classList.toggle("hover", el.dataset.key === hoverKey);
@@ -350,6 +354,7 @@ $("search").addEventListener("submit", async e => {
     if (!a || !b) { err.textContent = !a ? "Välj var du vill åka från." : "Välj vart du vill åka."; err.hidden = false; return; }
     state.from = a; state.to = b; state.via = v;
     state.open = null; hoverKey = null;
+    if (mode !== "sok") location.hash = "";
     await run({ scroll: !fromMap && matchMedia("(max-width: 900px)").matches });
   } catch (x) {
     err.textContent = x.message; err.hidden = false;
@@ -542,6 +547,7 @@ function render() {
     if (el.dataset.key === state.open) toggle(el, trips.find(t => tripKey(t) === el.dataset.key), true);
   }
   if (!state.open) drawTrips(true);
+  showLive(); startLive();
 }
 
 function tripHtml(t, key) {
@@ -557,7 +563,7 @@ function tripHtml(t, key) {
     : msgs.length ? ["otp", "Trafikinformation finns"] : null;
   const label = `${hhmm(realTime(first.start))} till ${hhmm(realTime(last.end))}, ${durText(t.duration)}, ${t.numberOfTransfers} byten`;
   return `<article class="trip" data-key="${esc(key)}">
-    <button type="button" class="head" aria-expanded="false" aria-label="${esc(label)}">
+    <button type="button" class="head" aria-expanded="false">
       <span>
         <span class="times">${timeHtml(first.start)}<span class="arrow" aria-hidden="true">→</span>${timeHtml(last.end)}</span>
         <span class="route" style="display:block">${esc(fromName)} → ${esc(toName)}</span>
@@ -566,6 +572,7 @@ function tripHtml(t, key) {
       </span>
       <span><span class="dur">${durText(t.duration)}</span><span class="cost" title="OTP:s generaliserade kostnad, och resesökets poäng (minuter, lägre är bättre)">kostnad ${t.generalizedCost?.toLocaleString("sv-SE") ?? "–"}${t._score != null ? ` · poäng ${String(t._score).replace(".", ",")}` : ""}</span>${CHEV}</span>
     </button>
+    <p class="live" data-vcard="${esc(t.legs.filter(l => l.transitLeg).map(legId).join(" "))}" aria-live="off" hidden></p>
   </article>`;
 }
 
@@ -581,8 +588,10 @@ function toggle(el, t, force = false) {
   el.querySelector(".head").setAttribute("aria-expanded", "true");
   const d = document.createElement("div");
   d.className = "detail";
-  d.innerHTML = `<div>${timelineHtml(t)}</div>`;
+  d.innerHTML = `<div class="detail-actions"><button type="button" class="secondary pinbtn">${PIN_SVG}Fäst och följ resan</button></div><div>${timelineHtml(t)}</div>`;
+  d.querySelector(".pinbtn").addEventListener("click", () => pinTrip(t));
   el.append(d);
+  showLive();
   hoverKey = null; markHover();
   drawTrips(true);
 }
@@ -626,9 +635,10 @@ function timelineHtml(t) {
       const li = lineInfo(l);
       const stops = l.intermediatePlaces || [];
       items.push(`<li class="leg" style="--lc:${li.bg}">
-        <span class="t">${timeHtml(l.start, { block: true })}</span><span class="bar"></span>
+        <span class="t">${timeHtml(l.start, { block: true })}</span><span class="bar"><span class="vehdot" data-vdot="${esc(legId(l))}" hidden></span></span>
         <div class="body">
           <div class="stopname"><span>${esc(l.from.name)}</span>${badge(l)}</div>
+          <p class="live" data-vleg="${esc(legId(l))}" aria-live="off" hidden></p>
           <div class="meta">${platform(l.from, l)}</div>
           <div class="desc">${esc(li.name)} ${esc(li.n)}${l.headsign ? ` mot ${esc(l.headsign)}` : ""}${l.route?.agency?.name ? ` <span style="color:var(--muted)">· ${esc(l.route.agency.name)}</span>` : ""}</div>
           ${l.navet?.byte ? `<div class="tips"><span aria-hidden="true">⇄</span> ${esc(l.navet.byte)}</div>` : ""}
@@ -679,6 +689,432 @@ function decode(str) {   // Google encoded polyline, precision 5
   }
   return pts;
 }
+// ---------- realtid: fordonens positioner för resförslagens sträckor ----------
+// OTP läser VehiclePositions från navet (en hämtning delas av alla), så här frågar vi bara OTP per linjemönster.
+const LIVE_MS = 30_000;
+const legId = l => l.id || `${l.trip?.gtfsId}@${l.serviceDate}`;
+const live = { byLeg: new Map(), stops: new Map(), at: 0, busy: false, paused: false };
+const geoDist = (a, b, c, d) => { const x = (d - b) * Math.cos((a + c) / 2 * Math.PI / 180), y = c - a; return Math.hypot(x, y) * 111_320; };
+const plural = (n, en, fl) => `${n} ${n === 1 ? en : fl}`;
+
+function trackedLegs() {
+  const now = Date.now(), trips = mode === "folj" && follow ? [follow.trip] : mode === "sok" ? state.trips || [] : [];
+  return trips.flatMap(t => t.legs).filter(l => l.transitLeg && l.trip?.pattern?.code
+    && ms(realTime(l.end)) > now - 2 * 60_000 && ms(realTime(l.start)) < now + 90 * 60_000);
+}
+async function pollVehicles() {
+  if (document.hidden || live.busy || live.paused) return;
+  const legs = trackedLegs();
+  if (!legs.length) { if (live.byLeg.size) { live.byLeg.clear(); showLive(); } return; }
+  live.busy = true;
+  try {
+    const pats = [...new Set(legs.map(l => l.trip.pattern.code))].slice(0, 40);
+    const q = `{ ${pats.map((p, i) => `p${i}: pattern(id: ${JSON.stringify(p)}) { code ${live.stops.has(p) ? "" : "stops { gtfsId name lat lon }"}
+      vehiclePositions { vehicleId lat lon heading lastUpdate trip { gtfsId } } }`).join("\n")} }`;
+    const d = await gql(q);
+    const byTrip = new Map();
+    for (const p of Object.values(d || {})) {
+      if (!p) continue;
+      if (p.stops) live.stops.set(p.code, p.stops);
+      for (const v of p.vehiclePositions || []) {
+        const o = byTrip.get(v.trip?.gtfsId);
+        if (!o || ms(o.lastUpdate) < ms(v.lastUpdate)) byTrip.set(v.trip?.gtfsId, v);
+      }
+    }
+    live.byLeg.clear();
+    for (const l of legs) {
+      const v = byTrip.get(l.trip.gtfsId);
+      if (!v || Date.now() - ms(v.lastUpdate) > 5 * 60_000) continue;   // gamla positioner visas inte
+      live.byLeg.set(legId(l), vehicleStatus(l, v));
+    }
+    live.at = Date.now();
+    showLive();
+  } catch { /* nästa varv försöker igen */ } finally { live.busy = false; }
+}
+
+/** Var fordonet är i förhållande till sträckan: på väg (hållplatser kvar till påstigning), ombord eller passerat. */
+function vehicleStatus(l, v) {
+  const s = { v, l, lat: v.lat, lon: v.lon, heading: v.heading, phase: "okand", text: "", progress: 0 };
+  const stops = live.stops.get(l.trip.pattern.code);
+  if (!stops?.length) return s;
+  const bi = stops.findIndex(x => x.gtfsId === l.from.stop?.gtfsId);
+  const ai = stops.findIndex((x, i) => i > bi && x.gtfsId === l.to.stop?.gtfsId);
+  let ni = 0, nd = Infinity;
+  stops.forEach((x, i) => { const dd = geoDist(v.lat, v.lon, x.lat, x.lon); if (dd < nd) { nd = dd; ni = i; } });
+  let pos = ni;   // position i hållplatsordningen; x,5 = mellan två hållplatser
+  const at = nd <= 120;
+  if (!at) {
+    const dp = ni > 0 ? geoDist(v.lat, v.lon, stops[ni - 1].lat, stops[ni - 1].lon) : Infinity;
+    const dn = ni < stops.length - 1 ? geoDist(v.lat, v.lon, stops[ni + 1].lat, stops[ni + 1].lon) : Infinity;
+    pos = dn < dp ? ni + .5 : ni - .5;
+  }
+  const where = at ? `vid ${stops[ni].name}` : `mellan ${stops[Math.floor(pos)]?.name} och ${stops[Math.ceil(pos)]?.name}`;
+  s.where = where; s.pos = pos; s.at = at;
+  if (bi < 0 || ai < 0) { s.text = `Är ${where}`; return s; }
+  s.bi = bi; s.ai = ai;
+  if (pos < bi) {
+    const n = Math.ceil(bi - pos);
+    s.phase = "kommer"; s.stopsAway = n;
+    s.text = `${plural(n, "hållplats", "hållplatser")} bort, ${where}`;
+  } else if (pos === bi) { s.phase = "vid"; s.text = `Står vid ${l.from.name} nu`; }
+  else if (pos < ai) {
+    const n = Math.ceil(ai - pos);
+    s.phase = "ombord"; s.progress = (pos - bi) / (ai - bi); s.left = n;
+    s.text = `${where[0].toUpperCase()}${where.slice(1)} · ${plural(n, "hållplats", "hållplatser")} kvar till ${l.to.name}`;
+  } else { s.phase = "passerat"; s.progress = 1; s.text = `Har passerat ${l.to.name}`; }
+  return s;
+}
+const ageText = () => { const sek = Math.round((Date.now() - live.at) / 1000); return sek < 60 ? `${sek} s sedan` : `${Math.round(sek / 60)} min sedan`; };
+const liveLine = s => `<span class="livedot" aria-hidden="true"></span><span><strong>${esc(lineInfo(s.l).name)} ${esc(lineInfo(s.l).n)}</strong> ${esc(s.text[0].toLowerCase() + s.text.slice(1))}</span>`;
+
+function showLive() {
+  for (const el of document.querySelectorAll("[data-vleg]")) {
+    const s = live.byLeg.get(el.dataset.vleg);
+    el.hidden = !s;
+    if (s) el.innerHTML = `${liveLine(s)}<span class="age">uppdaterad ${ageText()}</span>`;
+  }
+  for (const el of document.querySelectorAll("[data-vdot]")) {
+    const s = live.byLeg.get(el.dataset.vdot);
+    const show = s && ["kommer", "vid", "ombord"].includes(s.phase);
+    el.hidden = !show;
+    if (show) { el.classList.toggle("kommer", s.phase === "kommer"); el.style.top = s.phase === "ombord" ? `calc(8px + ${(s.progress * 100).toFixed(1)}% )` : ""; el.title = s.text; }
+  }
+  for (const el of document.querySelectorAll("[data-vcard]")) {   // första sträckan som har ett fordon på väg
+    const s = el.dataset.vcard.split(" ").map(k => live.byLeg.get(k)).find(s => s && s.phase !== "passerat");
+    el.hidden = !s;
+    if (s) el.innerHTML = liveLine(s);
+  }
+  drawVehicles();
+  if (mode === "folj") renderFollow();
+}
+let liveTimer = null, tickTimer = null;
+function startLive() {
+  if (liveTimer) return;
+  pollVehicles();
+  liveTimer = setInterval(() => { pollVehicles(); if (mode === "folj") refreshFollow(); }, LIVE_MS);
+  tickTimer = setInterval(() => { if (!live.paused && mode === "folj") renderFollow(); }, 15_000);
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { pollVehicles(); if (mode === "folj") refreshFollow(); } });
+
+// Fordonen på kartan: den öppnade (eller fästa) resans fordon som linjebricka med riktning, övriga som prickar.
+const vehLayer = L.layerGroup().addTo(big);
+function drawVehicles() {
+  vehLayer.clearLayers();
+  const trips = mode === "folj" && follow ? [follow.trip] : mode === "sok" ? state.trips || [] : [];
+  const sel = mode === "folj" ? tripKey(follow.trip) : state.open || hoverKey;
+  const seen = new Set();
+  for (const t of trips) {
+    const k = tripKey(t), focus = k === sel;
+    if (sel && !focus) continue;
+    for (const l of t.legs) {
+      const s = l.transitLeg && live.byLeg.get(legId(l));
+      if (!s || s.phase === "passerat" || seen.has(s.v.vehicleId)) continue;
+      seen.add(s.v.vehicleId);
+      const tip = `${lineInfo(l).name} ${lineInfo(l).n}: ${s.text}`;
+      const m = focus
+        ? L.marker([s.lat, s.lon], { keyboard: false, zIndexOffset: 1000, icon: L.divIcon({ className: "veh", iconSize: [0, 0],
+            html: `<span class="veh-in" style="--lc:${lineInfo(l).bg}">${s.heading != null ? `<i style="transform:rotate(${s.heading}deg)"></i>` : ""}${badge(l)}</span>` }) })
+        : L.circleMarker([s.lat, s.lon], { radius: 6, weight: 2, color: UI.farg("var(--page)"), fillColor: UI.farg(lineInfo(l).bg), fillOpacity: 1, bubblingMouseEvents: false });
+      m.bindTooltip(tip);
+      if (mode === "sok") m.on("click", () => openTrip(k));
+      m.addTo(vehLayer);
+    }
+  }
+}
+
+// ---------- fästa resor: sparas i webbläsaren, följs med realtid och GPS ----------
+const PIN_KEY = "resesok.fasta";
+const PIN_SVG = `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M9 4h6l-1 6 3 3v2h-4v5l-1 1-1-1v-5H7v-2l3-3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>`;
+const loadPinned = () => { try { return JSON.parse(localStorage.getItem(PIN_KEY)) || []; } catch { return []; } };
+const savePinned = a => { try { localStorage.setItem(PIN_KEY, JSON.stringify(a.slice(0, 10))); } catch { /* fullt eller avstängt */ } pinCount(); };
+function pinCount() { const n = loadPinned().length; $("mina-n").textContent = n ? ` (${n})` : ""; }
+pinCount();
+function pinTrip(t) {
+  const a = loadPinned().filter(x => x.key !== tripKey(t));
+  const id = Date.now().toString(36);
+  a.unshift({ id, key: tripKey(t), trip: JSON.parse(JSON.stringify(t)), from: state.from?.name, to: state.to?.name, saved: Date.now() });
+  savePinned(a);
+  location.hash = `resa=${id}`;
+}
+
+let mode = "sok", follow = null;
+const tripStart = t => ms(realTime(t.legs[0].start)), tripEnd = t => ms(realTime(t.legs.at(-1).end));
+function route() {
+  const h = location.hash.slice(1);
+  const id = h.startsWith("resa=") ? h.slice(5) : null;
+  const rec = id && loadPinned().find(x => x.id === id);
+  const prev = mode;
+  mode = rec ? "folj" : h === "mina" || id ? "mina" : "sok";
+  follow = rec ? { id, rec, trip: rec.trip, step: "" } : null;
+  $("ws").classList.toggle("mina", mode !== "sok");
+  $("tab-sok").setAttribute("aria-selected", String(mode === "sok")); $("tab-sok").tabIndex = mode === "sok" ? 0 : -1;
+  $("tab-mina").setAttribute("aria-selected", String(mode !== "sok")); $("tab-mina").tabIndex = mode !== "sok" ? 0 : -1;
+  $("mine").hidden = mode === "sok";
+  pinLayer[mode === "sok" ? "addTo" : "remove"](big);
+  if (mode !== "folj" && gps.on) toggleGps();
+  big.closePopup();
+  if (mode === "mina") renderMine();
+  if (mode === "folj") { renderFollow(); refreshFollow(); }
+  big.invalidateSize({ pan: false });
+  drawTrips(true);
+  if (mode !== "sok") { live.byLeg.clear(); pollVehicles(); startLive(); }
+  else if (prev !== "sok") pollVehicles();
+  if (prev !== mode && mode !== "sok") {
+    if ($("mine").getBoundingClientRect().top < 0) $("ws").scrollIntoView({ block: "start" });
+    $("mine").querySelector("h1")?.focus({ preventScroll: true });
+  }
+}
+window.addEventListener("hashchange", route);
+$("tab-sok").addEventListener("click", () => { location.hash = ""; });
+$("tab-mina").addEventListener("click", () => { location.hash = "mina"; });
+$("ws").querySelector(".tabs").addEventListener("keydown", e => {
+  if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+  const other = e.target.id === "tab-sok" ? $("tab-mina") : $("tab-sok");
+  other.focus(); other.click();
+});
+
+function statusOf(t, now = Date.now()) {
+  if (now > tripEnd(t) + 10 * 60_000) return ["slut", "Avslutad"];
+  if (now >= tripStart(t) - 60_000) return ["pagar", "Pågår"];
+  return ["kommande", `Börjar ${hhmm(realTime(t.legs[0].start))}`];
+}
+function renderMine() {
+  const a = loadPinned();
+  delete $("mine").dataset.follow;
+  $("mine").innerHTML = `<h1 tabindex="-1">Mina resor</h1>
+    ${a.length ? `<p class="mine-intro">Fästa resor sparas bara i den här webbläsaren.</p><ul class="pinned">${a.map(r => {
+      const t = r.trip, [cls, txt] = statusOf(t);
+      const legsRow = t.legs.filter(l => l.transitLeg).map(badge).join(`<span class="sep" aria-hidden="true">›</span>`);
+      return `<li class="pinned-item ${cls}">
+        <a href="#resa=${esc(r.id)}" class="pinned-link">
+          <span class="times">${hhmm(realTime(t.legs[0].start))}<span class="arrow" aria-hidden="true">→</span>${hhmm(realTime(t.legs.at(-1).end))}</span>
+          <span class="route">${esc(r.from || t.legs[0].from.name)} → ${esc(r.to || t.legs.at(-1).to.name)}</span>
+          <span class="legs">${legsRow}</span>
+          <span class="pstatus">${esc(dayLabel(t.legs[0].start.scheduledTime))} · ${esc(txt)}</span>
+        </a>
+        <button type="button" class="link remove" data-id="${esc(r.id)}">Ta bort<span class="sr"> resan ${esc(r.from || "")} till ${esc(r.to || "")}</span></button>
+      </li>`; }).join("")}</ul>`
+    : `<p class="mine-intro">Du har inga fästa resor. Sök en resa, öppna ett resförslag och välj <strong>Fäst och följ resan</strong>.</p>`}`;
+  for (const b of $("mine").querySelectorAll(".remove")) b.addEventListener("click", () => {
+    savePinned(loadPinned().filter(x => x.id !== b.dataset.id)); renderMine(); $("mine").querySelector("h1").focus();
+  });
+}
+
+// Realtid för den fästa resans sträckor (nya tider och hållplatstider)
+async function refreshFollow() {
+  const t = follow?.trip;
+  if (!t || document.hidden || live.paused) return;
+  const legs = t.legs.map((l, i) => [l, i]).filter(([l]) => l.transitLeg && l.id && ms(realTime(l.end)) > Date.now() - 10 * 60_000);
+  if (!legs.length) return;
+  const q = `{ ${legs.map(([l, i]) => `l${i}: leg(id: ${JSON.stringify(l.id)}) { realTime start { scheduledTime estimated { time delay } } end { scheduledTime estimated { time delay } }
+    intermediatePlaces { name lat lon stop { gtfsId } arrival { scheduledTime estimated { time } } } }`).join("\n")} }`;
+  const d = await gql(q).catch(() => null);
+  if (!d || !follow || follow.trip !== t) return;
+  for (const [l, i] of legs) if (d[`l${i}`]) Object.assign(l, d[`l${i}`]);
+  savePinned(loadPinned().map(x => x.id === follow.id ? { ...x, trip: t } : x));
+  renderFollow();
+}
+
+// Var på resan man är: sträcka och andel. Tid som grund, fordonets position och GPS går före när de finns.
+function progressOf(t, now = Date.now()) {
+  const legs = t.legs;
+  if (now < tripStart(t)) return { i: 0, f: 0, pre: true };
+  if (now >= tripEnd(t)) return { i: legs.length - 1, f: 1, done: true };
+  let i = legs.findIndex(l => now < ms(realTime(l.end)));
+  const l = legs[i], st = ms(realTime(l.start)), en = ms(realTime(l.end));
+  let f = now < st ? 0 : (now - st) / Math.max(1, en - st), src = "tid";
+  if (l.transitLeg) {
+    const s = live.byLeg.get(legId(l));
+    if (s?.phase === "ombord") { f = s.progress; src = "fordon"; }
+    else if (s && (s.phase === "kommer" || s.phase === "vid")) { f = 0; src = "fordon"; }
+  }
+  const g = gps.on && gps.pos ? gpsOnTrip(t, i) : null;
+  if (g) { i = g.i; f = g.f; src = "gps"; }
+  return { i, f: Math.min(1, Math.max(0, f)), src, waiting: now < st, g };
+}
+
+const DIR = { DEPART: "Gå", HARD_LEFT: "Sväng skarpt vänster", LEFT: "Sväng vänster", SLIGHTLY_LEFT: "Håll vänster", CONTINUE: "Fortsätt",
+  SLIGHTLY_RIGHT: "Håll höger", RIGHT: "Sväng höger", HARD_RIGHT: "Sväng skarpt höger", UTURN_LEFT: "Vänd", UTURN_RIGHT: "Vänd",
+  CIRCLE_CLOCKWISE: "Kör in i rondellen", CIRCLE_COUNTERCLOCKWISE: "Kör in i rondellen", ELEVATOR: "Ta hissen", ENTER_STATION: "Gå in på stationen",
+  EXIT_STATION: "Gå ut från stationen", FOLLOW_SIGNS: "Följ skyltarna" };
+const GENERIC_STREET = /^(path|footway|sidewalk|service road|steps|bike path|road|link|gångväg|trottoar|gångbana|cykelväg|väg|trappa|stig|parkväg|bana|plattform)$/i;
+const minsTo = when => Math.round((when - Date.now()) / 60_000);
+const inText = when => { const m = minsTo(when); return m <= 0 ? "nu" : `om ${m} min`; };
+
+/** Nästa sak att göra, som rubrik + rad. */
+function nextAction(t, p) {
+  const legs = t.legs, now = Date.now();
+  const nextTransit = from => legs.slice(from).find(l => l.transitLeg);
+  if (p.done) return { h: `Framme vid ${legs.at(-1).to.name}`, d: `Ankomst ${hhmm(realTime(legs.at(-1).end))}` };
+  const l = legs[p.i];
+  if (l.transitLeg) {
+    const li = lineInfo(l), s = live.byLeg.get(legId(l));
+    if (p.waiting || (s && s.phase !== "ombord" && s.phase !== "passerat" && p.src !== "gps")) {
+      const dep = ms(realTime(l.start));
+      return { h: `${li.name} ${li.n} mot ${l.headsign || l.to.name} går ${hhmm(realTime(l.start))}`, b: badge(l),
+        d: `Från ${l.from.name}${l.from.stop?.platformCode ? `, ${l.mode === "BUS" ? "läge" : "spår"} ${l.from.stop.platformCode}` : ""} · ${inText(dep)}`, s };
+    }
+    const left = s?.phase === "ombord" ? s.left : Math.max(1, Math.round((1 - p.f) * ((l.intermediatePlaces || []).length + 1)));
+    return { h: `Kliv av vid ${l.to.name}`, b: badge(l), d: `${hhmm(realTime(l.end))} (${inText(ms(realTime(l.end)))}) · ${plural(left, "hållplats", "hållplatser")} kvar`, s };
+  }
+  // gångsträcka
+  const nt = nextTransit(p.i + 1);
+  const rest = p.g ? Math.max(0, p.g.total - p.g.along) : (1 - p.f) * l.distance;
+  let step = "";
+  if (p.g && l.steps?.length) {   // nästa sväng längs gångvägen
+    const pts = l.legGeometry?.points ? decode(l.legGeometry.points) : [];
+    const ahead = l.steps.map(st => ({ st, a: project(pts, [st.lat, st.lon]).along })).find(x => x.a > p.g.along + 10);
+    if (ahead) {
+      const st = ahead.st, street = st.streetName && !GENERIC_STREET.test(st.streetName) ? ` in på ${st.streetName}` : "";
+      step = `Om ${distText(ahead.a - p.g.along)}: ${DIR[st.relativeDirection] || "Fortsätt"}${street}`;
+    }
+  }
+  const h = p.i === legs.length - 1 ? `Gå till ${l.to.name}` : `Gå till ${l.to.name}${nt ? "" : ""}`;
+  const d = [`${distText(rest)} kvar`, nt ? `${lineInfo(nt).name} ${lineInfo(nt).n} går ${hhmm(realTime(nt.start))} (${inText(ms(realTime(nt.start)))})` : `ankomst ${hhmm(realTime(l.end))}`].join(" · ");
+  return { h, d, step };
+}
+
+function renderFollow() {
+  if (!follow) return;
+  const t = follow.trip, p = progressOf(t), a = nextAction(t, p);
+  const [cls, txt] = statusOf(t);
+  const first = t.legs[0], last = t.legs.at(-1);
+  // sr-meddelande bara när steget byts (inte varje uppdatering av minuter)
+  const step = `${a.h}`;
+  const announce = step !== follow.step; follow.step = step;
+  const legsHtml = t.legs.map((l, i) => {
+    const state = p.done || i < p.i ? "klar" : i === p.i ? "nu" : "sen";
+    const f = state === "klar" ? 1 : state === "nu" ? p.f : 0;
+    const li = l.transitLeg ? lineInfo(l) : null;
+    const stops = l.intermediatePlaces || [];
+    const passed = state === "klar" ? stops.length : state === "nu" ? Math.floor(f * (stops.length + 1)) : 0;
+    return `<li class="pl ${state}${l.transitLeg ? "" : " walking"}" style="--lc:${li ? li.bg : "var(--muted)"};--p:${(f * 100).toFixed(1)}%">
+      <span class="t">${timeHtml(l.start, { block: true })}</span>
+      <span class="pbar" aria-hidden="true">${state === "nu" && !p.waiting ? `<span class="nupunkt"></span>` : ""}</span>
+      <div class="pbody">
+        <div class="pname">${esc(l.from.name)}${l.transitLeg ? badge(l) : ""}</div>
+        <div class="pdesc">${l.transitLeg ? `${esc(li.name)} ${esc(li.n)} mot ${esc(l.headsign || l.to.name)}` : `<span class="walk">${WALK_SVG}</span> Gå ${distText(l.distance)}, ca ${mins(l.duration)} min`}
+          ${state === "klar" ? `<span class="sr"> (avklarad)</span>` : state === "nu" ? `<span class="sr"> (pågår nu)</span>` : ""}</div>
+        ${l.transitLeg ? `<p class="live" data-vleg="${esc(legId(l))}" aria-live="off" hidden></p>` : ""}
+        ${stops.length ? `<details class="stops"${state === "nu" ? " open" : ""}><summary>${plural(stops.length, "hållplats", "hållplatser")} på vägen</summary><ol>${
+          stops.map((s, k) => `<li class="${k < passed ? "passerad" : ""}"><span>${s.arrival ? timeHtml(s.arrival) : ""}</span><span>${esc(s.name)}</span></li>`).join("")}</ol></details>` : ""}
+      </div>
+    </li>`;
+  }).join("") + `<li class="pl end ${p.done ? "klar" : "sen"}"><span class="t">${timeHtml(last.end, { block: true })}</span><span class="pbar" aria-hidden="true"></span>
+    <div class="pbody"><div class="pname">${esc(last.to.name)}</div><div class="pdesc">Framme</div></div></li>`;
+  const m = $("mine");
+  if (m.dataset.follow !== follow.id) {   // stommen byggs en gång; därefter byts bara det som ändrats
+    m.dataset.follow = follow.id;
+    m.innerHTML = `<p class="back"><a href="#mina">← Mina resor</a></p>
+    <h1 tabindex="-1">Din resa</h1>
+    <p class="fl-route" id="fl-route"></p>
+    <div class="fl-now" id="fl-now"></div>
+    <p class="sr" role="status" id="fl-sr"></p>
+    <div class="fl-actions">
+      <button type="button" class="secondary" id="gps-btn" aria-pressed="false"></button>
+      <button type="button" class="link" id="gps-center" hidden>Centrera på mig</button>
+      <button type="button" class="link" id="live-pause" aria-pressed="false"></button>
+      <button type="button" class="link" id="unpin">Ta bort resan</button>
+    </div>
+    <p class="formerror" id="fl-err" hidden></p>
+    <p class="fl-note" id="fl-off" hidden></p>
+    <ol class="prog" id="prog"></ol>
+    <p class="fl-note" id="fl-foot"></p>`;
+    $("gps-btn").addEventListener("click", () => { toggleGps(); renderFollow(); });
+    $("gps-center").addEventListener("click", () => { gps.follow = true; if (gps.pos) big.setView([gps.pos.lat, gps.pos.lon], Math.max(big.getZoom(), 16)); renderFollow(); $("gps-btn").focus(); });
+    $("live-pause").addEventListener("click", () => { live.paused = !live.paused; if (!live.paused) { pollVehicles(); refreshFollow(); } renderFollow(); });
+    $("unpin").addEventListener("click", () => { savePinned(loadPinned().filter(x => x.id !== follow.id)); location.hash = "mina"; });
+  }
+  const set = (id, html) => { const el = $(id); if (el.innerHTML !== html) el.innerHTML = html; };
+  set("fl-route", `${esc(follow.rec.from || first.from.name)} → ${esc(follow.rec.to || last.to.name)} · ${esc(dayLabel(first.start.scheduledTime))} ${hhmm(realTime(first.start))}–${hhmm(realTime(last.end))} · <span class="pstatus ${cls}">${esc(txt)}</span>`);
+  $("fl-now").classList.toggle("done", !!p.done);
+  set("fl-now", `${a.b ? `<div class="fl-badge">${a.b}</div>` : ""}<div><p class="fl-h">${esc(a.h)}</p><p class="fl-d">${esc(a.d)}</p>${a.step ? `<p class="fl-step">${esc(a.step)}</p>` : ""}${
+    a.s && a.s.phase !== "passerat" ? `<p class="live">${liveLine(a.s)}</p>` : ""}</div>`);
+  if (announce) $("fl-sr").textContent = `${a.h}. ${a.d}`;
+  $("gps-btn").setAttribute("aria-pressed", String(gps.on));
+  set("gps-btn", `${GPS_SVG}${gps.on ? "Stäng av GPS" : "Navigera med GPS"}`);
+  $("gps-center").hidden = !(gps.on && !gps.follow);
+  $("live-pause").setAttribute("aria-pressed", String(live.paused));
+  $("live-pause").textContent = live.paused ? "Starta uppdateringen" : "Pausa uppdateringen";
+  $("fl-err").hidden = !gps.err; $("fl-err").textContent = gps.err;
+  const off = gps.on && gps.pos && !p.g && !p.pre && !p.done;
+  $("fl-off").hidden = !off; if (off) $("fl-off").textContent = `Du verkar vara en bit från resvägen (${distText(gps.offDist || 0)}).`;
+  const open = [...$("prog").querySelectorAll("details.stops")].map(d => d.open);
+  const hadFocus = $("prog").contains(document.activeElement) ? [...$("prog").querySelectorAll("summary")].indexOf(document.activeElement) : -1;
+  if ($("prog").dataset.html !== legsHtml) {
+    $("prog").dataset.html = legsHtml; $("prog").innerHTML = legsHtml;
+    [...$("prog").querySelectorAll("details.stops")].forEach((d, k) => { if (open[k] != null) d.open = open[k]; });
+    if (hadFocus >= 0) $("prog").querySelectorAll("summary")[hadFocus]?.focus({ preventScroll: true });
+  }
+  for (const el of $("prog").querySelectorAll("[data-vleg]")) {
+    const s = live.byLeg.get(el.dataset.vleg);
+    el.hidden = !s || s.phase === "passerat";
+    if (s) set2(el, liveLine(s));
+  }
+  $("fl-foot").textContent = `${live.at ? `Fordon uppdaterade ${ageText()}. ` : ""}${live.paused ? "Uppdateringen är pausad." : "Tider och fordon uppdateras var 30:e sekund medan sidan är öppen."}`;
+}
+const set2 = (el, html) => { if (el.innerHTML !== html) el.innerHTML = html; };
+
+// ---------- GPS ----------
+const GPS_SVG = `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
+const gps = { on: false, watch: null, pos: null, err: "", follow: true, offDist: 0 };
+const gpsLayer = L.layerGroup().addTo(big);
+big.on("dragstart", () => { if (gps.on && gps.follow) { gps.follow = false; if (mode === "folj") renderFollow(); } });
+function toggleGps() {
+  if (gps.on) {
+    navigator.geolocation?.clearWatch(gps.watch);
+    Object.assign(gps, { on: false, watch: null, pos: null, err: "" });
+    gpsLayer.clearLayers();
+    return;
+  }
+  if (!navigator.geolocation) { gps.err = "Webbläsaren kan inte visa din position."; return; }
+  Object.assign(gps, { on: true, follow: true, err: "" });
+  gps.watch = navigator.geolocation.watchPosition(pos => {
+    gps.pos = { lat: pos.coords.latitude, lon: pos.coords.longitude, acc: pos.coords.accuracy };
+    gps.err = "";
+    drawGps();
+    if (gps.follow) big.setView([gps.pos.lat, gps.pos.lon], Math.max(big.getZoom(), 16), { animate: true });
+    if (mode === "folj") renderFollow();
+  }, e => {
+    gps.err = e.code === 1 ? "Du behöver tillåta platsåtkomst för att navigera." : "Positionen kunde inte hämtas just nu.";
+    if (e.code === 1) { navigator.geolocation.clearWatch(gps.watch); gps.on = false; gps.watch = null; }
+    if (mode === "folj") renderFollow();
+  }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 30_000 });
+}
+function drawGps() {
+  gpsLayer.clearLayers();
+  if (!gps.pos) return;
+  const c = UI.farg("var(--link)");
+  L.circle([gps.pos.lat, gps.pos.lon], { radius: gps.pos.acc, color: c, weight: 1, fillOpacity: .12, interactive: false }).addTo(gpsLayer);
+  L.circleMarker([gps.pos.lat, gps.pos.lon], { radius: 8, color: UI.farg("var(--page)"), weight: 3, fillColor: c, fillOpacity: 1 }).bindTooltip("Du är här").addTo(gpsLayer);
+}
+/** Närmaste punkt på en linje (meter): avstånd till linjen, sträcka längs den och total längd. */
+function project(pts, [lat, lon]) {
+  let best = { d: Infinity, along: 0 }, acc = 0;
+  const k = Math.cos(lat * Math.PI / 180) * 111_320, m = 111_320;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const ax = (pts[i][1] - lon) * k, ay = (pts[i][0] - lat) * m, bx = (pts[i + 1][1] - lon) * k, by = (pts[i + 1][0] - lat) * m;
+    const dx = bx - ax, dy = by - ay, len2 = dx * dx + dy * dy, len = Math.sqrt(len2);
+    const u = len2 ? Math.min(1, Math.max(0, -(ax * dx + ay * dy) / len2)) : 0;
+    const d = Math.hypot(ax + u * dx, ay + u * dy);
+    if (d < best.d) best = { d, along: acc + u * len };
+    acc += len;
+  }
+  return { ...best, total: acc };
+}
+/** Vilken sträcka GPS-positionen ligger på (nära den tidsmässigt aktuella), och hur långt man kommit. */
+function gpsOnTrip(t, i0) {
+  let best = null;
+  for (let i = Math.max(0, i0 - 1); i <= Math.min(t.legs.length - 1, i0 + 1); i++) {
+    const l = t.legs[i];
+    const pts = l.legGeometry?.points ? decode(l.legGeometry.points) : [[l.from.lat, l.from.lon], [l.to.lat, l.to.lon]];
+    const r = project(pts, [gps.pos.lat, gps.pos.lon]);
+    if (!best || r.d < best.d) best = { ...r, i, f: r.total ? r.along / r.total : 0 };
+  }
+  gps.offDist = best?.d || 0;
+  return best && best.d <= Math.max(60, gps.pos.acc) ? best : null;
+}
+
 // ---------- URL ----------
 function enc(v) { return v ? `${v.lat.toFixed(5)},${v.lon.toFixed(5)},${v.label}` : null; }
 function dec(s) {
@@ -718,4 +1154,5 @@ function syncUrl() {
   if (W.fromParams(p)) { weightsCount(); $("weights-toggle").click(); }
   if (a && b) { state.from = a; state.to = b; state.via = v; run(); }
 })();
+route();
 })();

@@ -20,8 +20,8 @@
 </div></header>
 
 <main class="ws" id="ws">
-  <div class="tabs" role="tablist"><span role="tab" aria-selected="true" class="tab">Sök resa</span></div>
-  <form class="search" id="search" novalidate autocomplete="off">
+  <div class="tabs" role="tablist"><button type="button" role="tab" class="tab" id="tab-sok" aria-selected="true" aria-controls="search">Sök resa</button><button type="button" role="tab" class="tab" id="tab-mina" aria-selected="false" aria-controls="mine" tabindex="-1">Mina resor<span class="tabn" id="mina-n"></span></button></div>
+  <form class="search" id="search" role="tabpanel" aria-labelledby="tab-sok" novalidate autocomplete="off">
     <h1>Vart vill du åka?</h1>
     <div class="fromto">
       <div class="field" id="f-from"><label for="from">Från</label></div>
@@ -90,6 +90,7 @@
     <div class="submit"><button type="submit" class="primary">Sök</button></div>
     <p class="formerror" id="formerror" role="alert" hidden></p>
   </form>
+<section class="mine" id="mine" role="tabpanel" aria-labelledby="tab-mina" hidden></section>
 <div class="bigmap" id="bigmap" role="region" aria-label="Karta. Klicka på kartan för att välja Från eller Till; resförslagen ritas här."></div>
 
 <section class="results" id="results" aria-live="polite" hidden><div class="in">

@@ -40,6 +40,9 @@ query Plan(
         generalizedCost
         systemNotices { tag text }
         legs {
+          id
+          serviceDate
+          trip { gtfsId pattern { code } }
           mode
           transitLeg
           realTime
@@ -67,7 +70,7 @@ query Plan(
               ... on Entrance { name publicCode wheelchairAccessible }
             }
           }
-          intermediatePlaces { name lat lon arrival { scheduledTime estimated { time } } }
+          intermediatePlaces { name lat lon stop { gtfsId } arrival { scheduledTime estimated { time } } }
         }
       }
     }

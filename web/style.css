@@ -220,3 +220,70 @@ footer.site{background:var(--topbar);color:var(--topbar-ink);font-size:var(--fs-
 .ws #f-from{grid-area:from}.ws #f-to{grid-area:to}
 .ws .swap{grid-area:swap;align-self:center;transform:rotate(90deg)}
 header nav{display:flex;gap:32px;flex-wrap:wrap}
+/* Flikar: Sök resa / Mina resor */
+.ws .tab{border:0;font:inherit;font-weight:625;font-size:clamp(15.66px,calc(15px + .2vw),17.4px);color:var(--text);cursor:pointer;min-height:44px}
+.ws .tab[aria-selected="false"]{background:transparent;color:var(--header-ink);text-decoration:none}
+.ws .tab[aria-selected="false"]:hover{text-decoration:underline}
+.ws .tab:focus-visible{outline:3px solid var(--link);outline-offset:2px}
+.ws.mina .search,.ws.mina .results{display:none}
+.ws.mina::before{grid-area:2/1/4/3}
+.ws.mina .bigmap{grid-row:2/4;align-self:start;position:sticky!important;top:16px;height:calc(100vh - 32px);max-height:calc(100% - 2 * clamp(16px,2.5vw,24px))}
+.mine{grid-area:2/1;grid-row:2/4;padding:clamp(16px,2.5vw,24px);min-height:420px}
+.mine h1{text-align:left;margin-bottom:8px}
+.mine h1:focus{outline:none}
+.mine-intro,.fl-note{color:var(--muted);font-size:var(--fs-small);margin:0 0 16px}
+.pinned{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.pinned-item{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;background:var(--surface);border-radius:var(--r);padding:12px 12px 12px 16px}
+.pinned-link{display:grid;gap:4px;color:var(--text);text-decoration:none;flex:1;min-height:44px}
+.pinned-link:hover .times{text-decoration:underline}
+.pinned-item.slut{opacity:.75}
+.pstatus{font-size:var(--fs-small);color:var(--muted)}
+.pstatus.pagar,.pinned-item.pagar .pstatus{color:var(--ok);font-weight:625}
+/* Realtid: fordonets läge */
+.live{display:block;margin:6px 0;font-size:var(--fs-small);color:var(--text)}
+.trip > .live{margin:-6px 18px 14px}
+.live .age{color:var(--muted);margin-left:8px;white-space:nowrap}
+.livedot{display:inline-block;vertical-align:middle;margin-right:8px;width:10px;height:10px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 0 var(--ok);animation:livepuls 2s infinite}
+@keyframes livepuls{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--ok) 60%,transparent)}70%{box-shadow:0 0 0 8px transparent}100%{box-shadow:0 0 0 0 transparent}}
+@media (prefers-reduced-motion:reduce){.livedot{animation:none}}
+.tl .vehdot{position:absolute;left:50%;top:4px;width:22px;height:22px;margin-left:-11px;border-radius:50%;background:var(--lc);border:3px solid var(--surface);box-shadow:0 0 0 2px var(--lc);z-index:2;transition:top .8s}
+.tl .vehdot.kommer{top:-22px;opacity:.85}
+.veh-in{position:absolute;transform:translate(-50%,-50%);display:flex;filter:drop-shadow(0 1px 3px rgb(0 0 0 / .45))}
+.veh-in i{position:absolute;left:50%;top:50%;width:0;height:0;margin:-26px 0 0 -6px;border:6px solid transparent;border-bottom:9px solid var(--lc);transform-origin:6px 26px}
+.detail-actions{display:flex;justify-content:flex-end;margin:0 0 12px}
+.secondary{display:inline-flex;align-items:center;gap:8px}
+/* Följ resan */
+.back{margin:0 0 8px}
+.back a{color:var(--link);font-weight:625}
+.fl-route{margin:0 0 16px;color:var(--text)}
+.fl-now{display:flex;gap:16px;align-items:flex-start;background:var(--surface);border-radius:var(--r);padding:16px;margin:0 0 16px;border-left:0}
+.fl-now p{margin:0}
+.fl-h{font-size:clamp(20px,calc(19.6px + .1vw),22px);line-height:1.3;font-weight:625}
+.fl-d{margin-top:4px!important}
+.fl-step{margin-top:8px!important;font-weight:625}
+.fl-badge{flex:none;padding-top:2px}
+.fl-actions{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin:0 0 16px}
+.fl-actions .secondary[aria-pressed="true"]{background:var(--link);color:var(--surface)}
+.prog{list-style:none;margin:0 0 16px;padding:0}
+.prog .pl{display:grid;grid-template-columns:52px 14px minmax(0,1fr);column-gap:12px}
+.prog .t{font-weight:625;font-variant-numeric:tabular-nums}
+.prog .t .sched{display:block;margin:0}
+.prog .pbar{position:relative}
+.prog .pbar::before{content:"";position:absolute;left:4px;top:8px;bottom:-8px;width:6px;border-radius:3px;
+  background:linear-gradient(var(--lc) 0 var(--p),color-mix(in srgb,var(--lc) 30%,var(--surface)) var(--p))}
+.prog .pl.walking .pbar::before{background:linear-gradient(var(--muted) 0 var(--p),var(--line) var(--p))}
+.prog .pl.end .pbar::before{display:none}
+.prog .pbar::after{content:"";position:absolute;left:-2px;top:4px;width:18px;height:18px;box-sizing:border-box;border-radius:50%;background:var(--surface);border:3px solid var(--lc,var(--muted));z-index:1}
+.prog .pl.klar .pbar::after{background:var(--lc,var(--muted))}
+.prog .pl.end.klar .pbar::after{background:var(--ok);border-color:var(--ok)}
+.prog .nupunkt{position:absolute;left:-6px;top:calc(8px + var(--p));width:26px;height:26px;margin-top:-13px;border-radius:50%;background:var(--link);border:4px solid var(--surface);box-shadow:0 0 0 2px var(--link);z-index:2}
+.prog .pbody{padding-bottom:20px}
+.prog .pname{display:flex;justify-content:space-between;gap:8px;font-weight:625}
+.prog .pdesc{font-size:var(--fs-small);color:var(--muted);margin-top:2px}
+.prog .pl.klar .pname,.prog .pl.klar .t{color:var(--muted)}
+.stops li.passerad{text-decoration:line-through;text-decoration-color:var(--muted)}
+@media (max-width:900px){
+  .mine{grid-area:3/1;min-height:0}
+  .ws.mina::before{grid-area:2/1/4/2}
+  .ws.mina .bigmap{grid-area:2/1;position:relative!important;top:auto;height:38vh;max-height:none;margin:clamp(16px,2.5vw,24px) clamp(16px,2.5vw,24px) 0}
+}
