@@ -296,6 +296,48 @@ def tagriktning(leg, vid_slutet):
     return v if math.hypot(*v) > 5 else None
 
 
+TAGSLAG = ("SUBWAY", "RAIL", "TRAM", "MONORAIL")
+
+
+def utgang_fran_perrong(perr, geometri):
+    """Sista punkten på perrongen innan gångvägen lämnar den (där man går av perrongen)."""
+    sist = None
+    for q in geometri:
+        d = perr.avstand(q)
+        if d <= 10:
+            sist = q
+        elif d > 25 and sist:
+            break
+    return sist
+
+
+def tagtips(index, fore, leg, forsta, hallplats, tag, upp, efter=None):
+    """'Åk gärna i främre delen av tåget – …' utifrån var vägen ut från perrongen ligger."""
+    namn = (fore.get("to") or {}).get("name") or ""
+    if forsta:
+        b, s = forsta
+        f = b["framat"]
+        obj = BESTAMD[{"ElevatorUse": "Hiss", "EscalatorUse": "Rulltrappa", "StairsUse": "Trappa"}[s["feature"]["__typename"]]]
+    else:
+        # Ingen hiss/rulltrappa/trappa i OTP:s steg: ta punkten där gångvägen lämnar perrongen
+        geo = avkoda_polyline((leg.get("legGeometry") or {}).get("points") or "")
+        if not geo or not hallplats:
+            return None
+        perr = index.perrong(geo[0], [hallplats])
+        q = utgang_fran_perrong(perr, geo) if perr else None
+        f = perr.framat(q, tag) if q else None
+        if f is None:
+            return None
+        spar = (((efter or {}).get("from") or {}).get("stop") or {}).get("platformCode") if (efter or {}).get("transitLeg") else None
+        obj = "uppgången" if upp else (f"vägen till spår {spar}" if spar else "vägen vidare")
+    mot = f", mot {upp}" if upp else ""
+    if f >= 0.65:
+        return f"Åk gärna i främre delen av tåget – {obj} vid {namn} ligger i {'främre änden' if f >= 0.8 else 'främre delen'} av perrongen{mot}."
+    if f <= 0.35:
+        return f"Åk gärna i bakre delen av tåget – {obj} vid {namn} ligger i {'bakre änden' if f <= 0.2 else 'bakre delen'} av perrongen{mot}."
+    return f"Åk gärna i mitten av tåget – {obj} vid {namn} ligger mitt på perrongen{mot}."
+
+
 def annotera(svar, index):
     """Lägger till steg['navet'] i ett planConnection-svar. Returnerar antal beskrivna steg."""
     n = 0
@@ -349,25 +391,18 @@ def annotera(svar, index):
                         forsta = (b, s)
             # Uppgång vid start och mål: vilken man går in eller ut genom
             fran_hpl, till_hpl = (leg.get("from") or {}).get("stop"), (leg.get("to") or {}).get("stop")
+            upp = None
             if bool(fran_hpl) != bool(till_hpl):
                 upp = index.uppgang_for(avkoda_polyline((leg.get("legGeometry") or {}).get("points") or ""))
                 if upp:
                     leg.setdefault("navet", {})["uppgang"] = f"Gå ut via {upp}" if fran_hpl else f"Gå in via {upp}"
                     n += 1
-            # Tips på tåget före: åk i den del av tåget som stannar närmast hissen/trappan
-            if forsta and fore and fore.get("transitLeg"):
-                b, s = forsta
-                f = b["framat"]
-                namn = (fore.get("to") or {}).get("name") or ""
-                obj = BESTAMD[{"ElevatorUse": "Hiss", "EscalatorUse": "Rulltrappa", "StairsUse": "Trappa"}[s["feature"]["__typename"]]]
-                if f >= 0.65:
-                    var = "främre änden" if f >= 0.8 else "främre delen"
-                    fore.setdefault("navet", {})
-                    fore["navet"] |= {"tips": f"Åk gärna i främre delen av tåget – {obj} vid {namn} ligger i {var} av perrongen."}
-                elif f <= 0.35:
-                    var = "bakre änden" if f <= 0.2 else "bakre delen"
-                    fore.setdefault("navet", {})
-                    fore["navet"] |= {"tips": f"Åk gärna i bakre delen av tåget – {obj} vid {namn} ligger i {var} av perrongen."}
+            # Tips på tåget före: åk i den del av tåget som stannar närmast vägen ut (gäller alla resor, inte bara stegfria)
+            if fore and fore.get("transitLeg") and fore.get("mode") in TAGSLAG:
+                tips = tagtips(index, fore, leg, forsta, hallplatser[0], tag_fran, upp if not till_hpl else None, efter)
+                if tips:
+                    fore.setdefault("navet", {})["tips"] = tips
+                    n += 1
     return n
 
 

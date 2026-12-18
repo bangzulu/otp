@@ -7,12 +7,12 @@
     "wheelchairAccessibility": {
       "trip": {
         "onlyConsiderAccessible": false,
-        "unknownCost": 600,
+        "unknownCost": 0,
         "inaccessibleCost": 3600
       },
       "stop": {
         "onlyConsiderAccessible": false,
-        "unknownCost": 600,
+        "unknownCost": 0,
         "inaccessibleCost": 3600
       },
       "elevator": {
