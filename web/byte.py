@@ -331,11 +331,13 @@ def tagtips(index, fore, leg, forsta, hallplats, tag, upp, efter=None):
         spar = (((efter or {}).get("from") or {}).get("stop") or {}).get("platformCode") if (efter or {}).get("transitLeg") else None
         obj = "uppgången" if upp else (f"vägen till spår {spar}" if spar else "vägen vidare")
     mot = f", mot {upp}" if upp else ""
+    if obj == "uppgången" and upp:       # inte "uppgången vid X … mot västra uppgången"
+        obj, namn, mot = upp, "", ""
     if f >= 0.65:
-        return f"Åk gärna i främre delen av tåget – {obj} vid {namn} ligger i {'främre änden' if f >= 0.8 else 'främre delen'} av perrongen{mot}."
+        return f"Åk gärna i främre delen av tåget – {obj}{' vid ' + namn if namn else ''} ligger i {'främre änden' if f >= 0.8 else 'främre delen'} av perrongen{mot}."
     if f <= 0.35:
-        return f"Åk gärna i bakre delen av tåget – {obj} vid {namn} ligger i {'bakre änden' if f <= 0.2 else 'bakre delen'} av perrongen{mot}."
-    return f"Åk gärna i mitten av tåget – {obj} vid {namn} ligger mitt på perrongen{mot}."
+        return f"Åk gärna i bakre delen av tåget – {obj}{' vid ' + namn if namn else ''} ligger i {'bakre änden' if f <= 0.2 else 'bakre delen'} av perrongen{mot}."
+    return f"Åk gärna i mitten av tåget – {obj}{' vid ' + namn if namn else ''} ligger mitt på perrongen{mot}."
 
 
 def annotera(svar, index):
