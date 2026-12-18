@@ -123,7 +123,7 @@ Nå den utifrån via Tailscale eller Cloudflare Tunnel, ingen portforward.
 
 ## Fly
 
-Resesöket ligger på **https://resesok.fly.dev**. Två appar i `arn`:
+Resesöket ligger på **https://resesok.fly.dev** och, tills vidare, även på **https://sl-resesok.fly.dev** (den nya adressen stoppas av vissa nätverksfilter för nya domäner; se `VIDAREKOPPLA` i `fly.yml`). Två appar i `arn`:
 
 | App | Vad | Kostnad |
 |---|---|---|

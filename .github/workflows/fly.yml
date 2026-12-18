@@ -53,29 +53,33 @@ jobs:
           curl -fsSL https://github.com/bangzulu/navet/archive/refs/heads/main.tar.gz | tar xz --strip-components=3 -C web/ui navet-main/ui/v1
           ls web/ui
 
+      # Resesöket körs på båda adresserna så länge: resesok.fly.dev är ny och stoppas av vissa nätverksfilter
+      # (t.ex. på jobbet) som blockerar nya domännamn. Sätt VIDAREKOPPLA=true när resesok.fly.dev går att nå
+      # överallt, så skickar sl-resesok.fly.dev vidare dit i stället (deploy/fly/vidarekoppling.py).
       - name: Resesöket
         env:
           CARTO_KEY: ${{ secrets.CARTO || secrets.CARTO_KEY }}
+          VIDAREKOPPLA: "false"
         run: |
-          # Valfri kartnyckel (CARTO Dark Matter/Positron). Utan den färgas OSM-bilder i CSS.
-          if [ -n "$CARTO_KEY" ]; then flyctl secrets set CARTO_KEY="$CARTO_KEY" -a resesok --stage; fi
-          flyctl deploy . --config deploy/fly/resesok.fly.toml --dockerfile docker/resesok.Dockerfile --app resesok --remote-only --ha=false
-          flyctl ips list -a resesok --json | grep -q '"v4"\|shared_v4' || flyctl ips allocate-v4 --shared -a resesok
-          flyctl ips list -a resesok --json | grep -q '"v6"' || flyctl ips allocate-v6 -a resesok
-
-      # Gamla adressen sl-resesok.fly.dev skickar vidare till resesok.fly.dev
-      - name: Vidarekoppling från sl-resesok
-        run: |
-          flyctl deploy . --config deploy/fly/sl-resesok.fly.toml --dockerfile docker/vidarekoppling.Dockerfile --app sl-resesok --remote-only --ha=false
-          for i in 1 2 3 4 5 6; do loc=$(curl -sS -o /dev/null -w '%{http_code} %{redirect_url}' --max-time 20 "https://sl-resesok.fly.dev/?from=x") && echo "$loc" | grep -q "^301 https://resesok.fly.dev/?from=x" && break; sleep 10; done
-          echo "::notice title=sl-resesok::$loc"
-          echo "$loc" | grep -q "^301 https://resesok.fly.dev/"
+          appar="resesok"; [ "$VIDAREKOPPLA" = "true" ] || appar="resesok sl-resesok"
+          for a in $appar; do
+            # Valfri kartnyckel (CARTO Dark Matter/Positron). Utan den färgas OSM-bilder i CSS.
+            if [ -n "$CARTO_KEY" ]; then flyctl secrets set CARTO_KEY="$CARTO_KEY" -a $a --stage; fi
+            flyctl deploy . --config deploy/fly/resesok.fly.toml --dockerfile docker/resesok.Dockerfile --app $a --remote-only --ha=false
+            flyctl ips list -a $a --json | grep -q '"v4"\|shared_v4' || flyctl ips allocate-v4 --shared -a $a
+            flyctl ips list -a $a --json | grep -q '"v6"' || flyctl ips allocate-v6 -a $a
+          done
+          if [ "$VIDAREKOPPLA" = "true" ]; then
+            flyctl deploy . --config deploy/fly/sl-resesok.fly.toml --dockerfile docker/vidarekoppling.Dockerfile --app sl-resesok --remote-only --ha=false
+          fi
 
       - name: Röktest live (startar OTP)
         run: |
           U=https://resesok.fly.dev
           for i in $(seq 1 12); do curl -fsS -o /dev/null --max-time 20 "$U/" && break; sleep 10; done
           echo "::notice title=Resesök::$(curl -sS -o /dev/null -w '%{http_code} %{time_total}s' "$U/")"
+          for i in $(seq 1 12); do curl -fsS -o /dev/null --max-time 20 "https://sl-resesok.fly.dev/" && break; sleep 10; done
+          echo "::notice title=sl-resesok::$(curl -sS -o /dev/null -w '%{http_code} %{redirect_url} %{time_total}s' https://sl-resesok.fly.dev/)"
           q='{"query":"{ planConnection(origin:{location:{coordinate:{latitude:59.2771,longitude:17.9069}}} destination:{location:{coordinate:{latitude:59.3313,longitude:18.0605}}} first:2){ edges{ node{ duration legs{ mode route{shortName} } } } } }"}'
           for i in 1 2 3 4; do
             out=$(curl -sS --max-time 150 -H 'content-type: application/json' -d "$q" -w ' %{http_code} %{time_total}s' "$U/otp/gtfs/v1") && echo "$out" | grep -q '"edges"' && break
