@@ -128,9 +128,97 @@ function timeHtml(lt, { block = false } = {}) {
 }
 const realTime = lt => lt.estimated?.time || lt.scheduledTime;
 
+// ---------- stor karta (test): välj Från/Till genom att klicka, alla resförslag ritas ----------
+const big = L.map("bigmap", { zoomControl: true, scrollWheelZoom: true }).setView([59.3293, 18.0686], 11);
+UI.kartbakgrund(L, { cartoNyckel: cfg.cartoKey || "" }).addTo(big);
+const tripsLayer = L.layerGroup().addTo(big), pinLayer = L.layerGroup().addTo(big);
+const pins = {};
+const pointValue = p => ({ lat: +p.lat.toFixed(6), lon: +p.lng.toFixed(6), name: "Vald punkt", label: "Vald punkt på kartan" });
+function pin(which, v) {
+  if (pins[which]) { pinLayer.removeLayer(pins[which]); delete pins[which]; }
+  if (!v) return;
+  const m = L.marker([v.lat, v.lon], { draggable: true, keyboard: false, title: `${which === "from" ? "Från" : "Till"}: ${v.name}`,
+    icon: L.divIcon({ className: `pin pin-${which}`, html: `<span>${which === "from" ? "Från" : "Till"}</span>`, iconSize: [0, 0] }) });
+  m.on("dragend", () => { (which === "from" ? from : to).set(pointValue(m.getLatLng())); autoSearch(); });
+  pinLayer.addLayer(m); pins[which] = m;
+  if (!state.trips.length) fitPins();
+}
+function fitPins() {
+  const ps = Object.values(pins).map(m => m.getLatLng());
+  if (ps.length === 2) big.fitBounds(L.latLngBounds(ps), { padding: [60, 60], maxZoom: 15 });
+  else if (ps.length === 1 && !big.getBounds().contains(ps[0])) big.panTo(ps[0]);
+}
+let fromMap = false;
+function autoSearch() {
+  if (!from.value || !to.value) return;
+  fromMap = true;
+  $("search").requestSubmit();
+}
+big.on("click", e => {
+  const div = document.createElement("div");
+  div.className = "mapchoice";
+  div.innerHTML = `<button type="button" data-w="from">Res från här</button><button type="button" data-w="to">Res hit</button>`;
+  const pop = L.popup({ closeButton: true, autoPanPadding: [24, 24] }).setLatLng(e.latlng).setContent(div).openOn(big);
+  div.addEventListener("click", ev => {
+    const w = ev.target.closest("button")?.dataset.w;
+    if (!w) return;
+    (w === "from" ? from : to).set(pointValue(e.latlng));
+    big.closePopup(pop);
+    autoSearch();
+  });
+  div.querySelector("button").focus({ preventScroll: true });
+});
+
+// Alla resförslag på kartan. Öppnad (eller hovrad) resa i full färg ovanpå, övriga grå.
+let hoverKey = null;
+function drawTrips(fit = false) {
+  tripsLayer.clearLayers();
+  const trips = state.trips || [];
+  if (!trips.length) { if (fit) fitPins(); return; }
+  const sel = state.open || hoverKey;
+  const gang = UI.farg("var(--muted)"), prick = UI.farg("var(--page)"), gra = UI.farg("var(--neutral)");
+  const all = [], selPts = [];
+  const order = [...trips].sort((a, b) => (tripKey(a) === sel) - (tripKey(b) === sel));   // vald sist = överst
+  for (const t of order) {
+    const k = tripKey(t), focus = k === sel, dim = sel && !focus;
+    const grp = L.featureGroup();
+    for (const l of t.legs) {
+      const pts = l.legGeometry?.points ? decode(l.legGeometry.points) : [[l.from.lat, l.from.lon], [l.to.lat, l.to.lon]];
+      all.push(...pts); if (focus) selPts.push(...pts);
+      const opt = { bubblingMouseEvents: false };
+      if (l.transitLeg) {
+        const c = UI.farg(lineInfo(l).bg);
+        if (focus) L.polyline(pts, { ...opt, color: prick, weight: 10, opacity: .9 }).addTo(grp);
+        L.polyline(pts, { ...opt, color: dim ? gra : c, weight: focus ? 6 : 4, opacity: dim ? .5 : .9 }).addTo(grp);
+        if (focus) {
+          for (const s of l.intermediatePlaces || []) L.circleMarker([s.lat, s.lon], { ...opt, radius: 3, color: c, weight: 2, fillColor: prick, fillOpacity: 1 }).bindTooltip(s.name).addTo(grp);
+          for (const p of [l.from, l.to]) L.circleMarker([p.lat, p.lon], { ...opt, radius: 5, color: c, weight: 3, fillColor: prick, fillOpacity: 1 }).bindTooltip(p.name).addTo(grp);
+        }
+      } else {
+        L.polyline(pts, { ...opt, color: gang, weight: focus ? 4 : 3, dashArray: "2 8", lineCap: "round", opacity: dim ? .5 : 1 }).addTo(grp);
+      }
+      L.polyline(pts, { ...opt, color: "#000", weight: 18, opacity: 0 }).addTo(grp);   // större klickyta
+    }
+    grp.on("click", () => openTrip(k));
+    grp.on("mouseover", () => { if (!state.open && hoverKey !== k) { hoverKey = k; markHover(); drawTrips(); } });
+    grp.on("mouseout", () => { if (!state.open && hoverKey === k) { hoverKey = null; markHover(); drawTrips(); } });
+    grp.addTo(tripsLayer);
+  }
+  if (fit) big.fitBounds(L.latLngBounds(selPts.length ? selPts : all), { padding: [40, 40] });
+}
+function markHover() {
+  for (const el of document.querySelectorAll(".trip")) el.classList.toggle("hover", el.dataset.key === hoverKey);
+}
+function openTrip(k) {
+  const el = [...document.querySelectorAll(".trip")].find(x => x.dataset.key === k);
+  if (!el) return;
+  if (!el.classList.contains("open")) el.querySelector(".head").click();
+  el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
 // ---------- formulär ----------
-const from = new UI.Platsuppslag($("f-from"), { id: "from", api: PLACES });
-const to = new UI.Platsuppslag($("f-to"), { id: "to", api: PLACES });
+const from = new UI.Platsuppslag($("f-from"), { id: "from", api: PLACES, onChange: v => pin("from", v) });
+const to = new UI.Platsuppslag($("f-to"), { id: "to", api: PLACES, onChange: v => pin("to", v) });
 const via = new UI.Platsuppslag($("f-via"), { id: "via", api: PLACES });
 const W = new Weights($("weights-groups"));
 
@@ -259,10 +347,11 @@ $("search").addEventListener("submit", async e => {
     const v = via.input.value.trim() ? await via.resolve() : null;
     if (!a || !b) { err.textContent = !a ? "Välj var du vill åka från." : "Välj vart du vill åka."; err.hidden = false; return; }
     state.from = a; state.to = b; state.via = v;
-    await run({ scroll: true });
+    state.open = null; hoverKey = null;
+    await run({ scroll: !fromMap && matchMedia("(max-width: 900px)").matches });
   } catch (x) {
     err.textContent = x.message; err.hidden = false;
-  } finally { btn.removeAttribute("aria-busy"); }
+  } finally { btn.removeAttribute("aria-busy"); fromMap = false; }
 });
 
 async function run({ scroll = false } = {}) {
@@ -281,7 +370,7 @@ async function run({ scroll = false } = {}) {
     render();
     if (scroll) $("results").scrollIntoView({ behavior: "smooth", block: "start" });
   } catch (x) {
-    state.trips = []; $("list").style.opacity = "";
+    state.trips = []; $("list").style.opacity = ""; drawTrips();
     $("list").innerHTML = `<div class="empty">Sökningen misslyckades: ${esc(x.message)}</div>`;
     $("earlier").disabled = $("later").disabled = true;
   }
@@ -405,7 +494,7 @@ async function runRoutes({ scroll }) {
     render();
     if (scroll) $("results").scrollIntoView({ behavior: "smooth", block: "start" });
   } catch (x) {
-    state.trips = []; $("list").style.opacity = "";
+    state.trips = []; $("list").style.opacity = ""; drawTrips();
     $("list").innerHTML = `<div class="empty">Sökningen misslyckades: ${esc(x.message)}</div>`;
   }
 }
@@ -433,6 +522,7 @@ function render() {
   if (!state.trips.length) {
     const msg = (state.errors || []).map(e => ERRORS[e.code] || e.description).filter(Boolean)[0] || "Vi hittade inga resor för din sökning.";
     list.innerHTML = `<div class="empty">${esc(msg)}</div>`;
+    drawTrips(true);
     return;
   }
   const trips = [...state.trips].sort((a, b) => new Date(realTime(a.legs[0].start)) - new Date(realTime(b.legs[0].start)));
@@ -445,8 +535,11 @@ function render() {
   list.innerHTML = html;
   for (const el of list.querySelectorAll(".trip")) {
     el.querySelector(".head").addEventListener("click", () => toggle(el, trips.find(t => tripKey(t) === el.dataset.key)));
+    el.addEventListener("mouseenter", () => { if (!state.open) { hoverKey = el.dataset.key; markHover(); drawTrips(); } });
+    el.addEventListener("mouseleave", () => { if (!state.open && hoverKey === el.dataset.key) { hoverKey = null; markHover(); drawTrips(); } });
     if (el.dataset.key === state.open) toggle(el, trips.find(t => tripKey(t) === el.dataset.key), true);
   }
+  if (!state.open) drawTrips(true);
 }
 
 function tripHtml(t, key) {
@@ -475,22 +568,21 @@ function tripHtml(t, key) {
 }
 
 // ---------- detaljvy ----------
-let map = null;
 function toggle(el, t, force = false) {
   const wasOpen = el.classList.contains("open");
   for (const o of document.querySelectorAll(".trip.open")) {
     o.classList.remove("open"); o.querySelector(".head").setAttribute("aria-expanded", "false"); o.querySelector(".detail")?.remove();
   }
-  if (map) { map.remove(); map = null; }
-  if (wasOpen && !force) { state.open = null; return; }
+  if (wasOpen && !force) { state.open = null; drawTrips(true); return; }
   state.open = el.dataset.key;
   el.classList.add("open");
   el.querySelector(".head").setAttribute("aria-expanded", "true");
   const d = document.createElement("div");
   d.className = "detail";
-  d.innerHTML = `<div>${timelineHtml(t)}</div><div class="map" id="map" role="region" aria-label="Karta över resan"></div>`;
+  d.innerHTML = `<div>${timelineHtml(t)}</div>`;
   el.append(d);
-  drawMap(t);
+  hoverKey = null; markHover();
+  drawTrips(true);
 }
 
 function platform(place, leg) {
@@ -585,31 +677,6 @@ function decode(str) {   // Google encoded polyline, precision 5
   }
   return pts;
 }
-function drawMap(t) {
-  if (!window.L) return;
-  map = L.map("map", { zoomControl: true, scrollWheelZoom: false, attributionControl: true });
-  // Med CARTO-nyckel: Positron/Dark Matter. Utan (som på Fly): OpenStreetMaps kartbilder färgade i CSS (navet/ui).
-  UI.kartbakgrund(L, { cartoNyckel: cfg.cartoKey || "" }).addTo(map);
-  const gang = UI.farg("var(--muted)"), prick = UI.farg("var(--page)");
-  const bounds = [];
-  for (const l of t.legs) {
-    const pts = l.legGeometry?.points ? decode(l.legGeometry.points) : [[l.from.lat, l.from.lon], [l.to.lat, l.to.lon]];
-    bounds.push(...pts);
-    if (l.transitLeg) {
-      const c = UI.farg(lineInfo(l).bg);
-      L.polyline(pts, { color: c, weight: 6, opacity: .95 }).addTo(map);
-      for (const s of l.intermediatePlaces || []) L.circleMarker([s.lat, s.lon], { radius: 3, color: c, weight: 2, fillColor: prick, fillOpacity: 1 }).bindTooltip(s.name).addTo(map);
-      for (const p of [l.from, l.to]) L.circleMarker([p.lat, p.lon], { radius: 5, color: c, weight: 3, fillColor: prick, fillOpacity: 1 }).bindTooltip(p.name).addTo(map);
-    } else {
-      L.polyline(pts, { color: gang, weight: 4, dashArray: "2 8", lineCap: "round" }).addTo(map);
-    }
-  }
-  const label = (p, text) => L.marker([p.lat, p.lon], { icon: L.divIcon({ className: "", html: `<span class="sl-kartetikett">${text}</span>`, iconSize: [0, 0] }), keyboard: false }).addTo(map);
-  label(t.legs[0].from, "Start");
-  label(t.legs.at(-1).to, "Framme");
-  map.fitBounds(bounds, { padding: [28, 28] });
-}
-
 // ---------- URL ----------
 function enc(v) { return v ? `${v.lat.toFixed(5)},${v.lon.toFixed(5)},${v.label}` : null; }
 function dec(s) {

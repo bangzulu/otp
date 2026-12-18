@@ -178,3 +178,28 @@ footer.site{background:var(--topbar);color:var(--topbar-ink);font-size:var(--fs-
 /* ikoner från navet (utan egen storlek) */
 .alertflag svg,.alert>svg{width:20px;height:20px;flex:none}
 .walk svg{width:18px;height:18px}
+
+/* ---------- Test: sökpanel till vänster, karta till höger (gren test/karta) ---------- */
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}
+.panel{min-width:0}
+.panel .in{max-width:none;padding-inline:clamp(16px,2vw,32px)}
+.panel .tabs{justify-content:flex-start}
+.panel h1{text-align:left}
+.panel .submit{justify-content:flex-start}
+.bigmap{position:sticky;top:0;height:100vh;background:var(--section);z-index:0}
+.detail{grid-template-columns:minmax(0,1fr)}
+.trip.hover{border-color:var(--link)}
+@media (max-width:900px){
+  .split{grid-template-columns:minmax(0,1fr)}
+  .bigmap{position:relative;height:45vh;order:-1}
+}
+.pin{position:relative}
+.pin span{position:absolute;left:0;bottom:6px;transform:translateX(-50%);white-space:nowrap;padding:2px 10px;border-radius:var(--r);
+  font:625 14px/22px var(--font);background:var(--cta);color:var(--cta-ink);box-shadow:0 1px 4px rgb(0 0 0 / .35);cursor:grab}
+.pin span::after{content:"";position:absolute;left:50%;top:100%;margin-left:-6px;border:6px solid transparent;border-top-color:var(--cta)}
+.pin-to span{background:var(--text);color:var(--page)}
+.pin-to span::after{border-top-color:var(--text)}
+.mapchoice{display:flex;flex-direction:column;gap:8px;min-width:170px}
+.mapchoice button{min-height:44px;padding:0 14px;border:2px solid var(--link);border-radius:var(--r);background:var(--surface);color:var(--link);font:625 15px var(--font);cursor:pointer;text-align:left}
+.mapchoice button:hover{background:var(--card-hover)}
+.bigmap .leaflet-popup-content-wrapper,.bigmap .leaflet-popup-tip{background:var(--surface);color:var(--text)}
