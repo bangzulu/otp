@@ -179,19 +179,31 @@ footer.site{background:var(--topbar);color:var(--topbar-ink);font-size:var(--fs-
 .alertflag svg,.alert>svg{width:20px;height:20px;flex:none}
 .walk svg{width:18px;height:18px}
 
-/* ---------- Test: sökpanel till vänster, karta till höger (gren test/karta) ---------- */
-.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}
-.panel{min-width:0}
-.panel .in{max-width:none;padding-inline:clamp(16px,2vw,32px)}
-.panel .tabs{justify-content:flex-start}
-.panel h1{text-align:left}
-.panel .submit{justify-content:flex-start}
-.bigmap{position:sticky;top:0;height:100vh;background:var(--section);z-index:0}
+/* ---------- Test: sökbox och karta på en gemensam platta; kartan växer neråt när resultaten visas (gren test/karta) ---------- */
+.ws{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto auto auto;align-items:start;
+  padding:24px clamp(16px,2vw,32px) 0;background:linear-gradient(180deg,var(--header) 0 0) top/100% 120px no-repeat}
+.ws::before{content:"";grid-area:2/1/3/3;align-self:stretch;background:var(--section);border-radius:var(--r);
+  box-shadow:0 1px 3px rgb(0 0 0 / .08)}
+.ws .tabs{grid-area:1/1;justify-content:flex-start}
+.ws .search{grid-area:2/1;background:none;position:relative}
+.ws .search h1{text-align:left}
+.ws .search .submit{justify-content:flex-start}
+.bigmap{grid-area:2/2;align-self:stretch;min-height:360px;margin:clamp(16px,2.5vw,24px) clamp(16px,2.5vw,24px) clamp(16px,2.5vw,24px) 0;
+  border-radius:var(--r);overflow:hidden;background:var(--surface);z-index:0}
+.ws .results{grid-area:3/1;padding:0 clamp(16px,2.5vw,24px) clamp(16px,2.5vw,24px)}
+.ws .trip{background:var(--surface)}
+.ws.har-resultat::before{grid-area:2/1/4/3}
+.ws .results .in{max-width:none;padding:0}
+/* Efter sökning: kartan sträcker sig ned bredvid resultaten och följer med när man scrollar */
+.ws.har-resultat .bigmap{grid-row:2/4;align-self:start;position:sticky!important;top:16px;height:calc(100vh - 32px);max-height:calc(100% - 2 * clamp(16px,2.5vw,24px))}
 .detail{grid-template-columns:minmax(0,1fr)}
 .trip.hover{border-color:var(--link)}
 @media (max-width:900px){
-  .split{grid-template-columns:minmax(0,1fr)}
-  .bigmap{position:relative;height:45vh;order:-1}
+  .ws{grid-template-columns:minmax(0,1fr)}
+  .ws::before{grid-area:2/1/4/2}
+  .bigmap,.ws.har-resultat .bigmap{grid-area:3/1;position:relative!important;top:auto;height:45vh;min-height:0;margin:0 clamp(16px,2.5vw,24px) clamp(16px,2.5vw,24px)}
+  .ws .results{grid-area:4/1}
+  .ws.har-resultat::before{grid-area:2/1/5/2}
 }
 .pin{position:relative}
 .pin span{position:absolute;left:0;bottom:6px;transform:translateX(-50%);white-space:nowrap;padding:2px 10px;border-radius:var(--r);

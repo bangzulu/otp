@@ -131,6 +131,8 @@ const realTime = lt => lt.estimated?.time || lt.scheduledTime;
 // ---------- stor karta (test): välj Från/Till genom att klicka, alla resförslag ritas ----------
 const big = L.map("bigmap", { zoomControl: true, scrollWheelZoom: true }).setView([59.3293, 18.0686], 11);
 UI.kartbakgrund(L, { cartoNyckel: cfg.cartoKey || "" }).addTo(big);
+// Kartan byter storlek (lika hög som sökboxen, sedan högre när resultaten visas): Leaflet behöver veta det
+new ResizeObserver(() => big.invalidateSize({ pan: false })).observe($("bigmap"));
 const tripsLayer = L.layerGroup().addTo(big), pinLayer = L.layerGroup().addTo(big);
 const pins = {};
 const pointValue = p => ({ lat: +p.lat.toFixed(6), lon: +p.lng.toFixed(6), name: "Vald punkt", label: "Vald punkt på kartan" });
@@ -357,7 +359,7 @@ $("search").addEventListener("submit", async e => {
 async function run({ scroll = false } = {}) {
   state.f = readForm();
   if (ALT) return runRoutes({ scroll });
-  $("results").hidden = false;
+  $("results").hidden = false; $("ws").classList.add("har-resultat"); big.invalidateSize({ pan: false });
   if (!state.trips.length) $("list").innerHTML = `<p class="loading">Söker resor …</p>`;
   else $("list").style.opacity = ".5";
   syncUrl();
@@ -484,7 +486,7 @@ async function routesBatch(dateTime) {
   return { trips: mix([...cands.values()]), errors: ok.flatMap(r => r.routingErrors) };
 }
 async function runRoutes({ scroll }) {
-  $("results").hidden = false;
+  $("results").hidden = false; $("ws").classList.add("har-resultat"); big.invalidateSize({ pan: false });
   if (!state.trips.length) $("list").innerHTML = `<p class="loading">Söker resor …</p>`; else $("list").style.opacity = ".5";
   syncUrl();
   try {
