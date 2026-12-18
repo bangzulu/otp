@@ -222,3 +222,6 @@ body.wmode .cost{display:block}
 .mlabel{background:#12151a;color:#fff;font:625 13px/1 var(--font);padding:4px 7px;border-radius:2px;white-space:nowrap;display:inline-block;transform:translate(-50%,-130%)}
 
 footer.site{background:var(--topbar);color:var(--topbar-ink);font-size:var(--fs-small);padding:24px 0}
+
+/* Dark Matter är väldigt mörk; ljusa upp den något men behåll stilen */
+.karta-mork { filter: brightness(1.6) contrast(.85); }

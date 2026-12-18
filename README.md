@@ -46,7 +46,7 @@ make web            # fönster 2: http://localhost:8000
 Formulär, filter, resultatlista och detaljvy med karta är byggda efter SL:s resesök. Platsuppslaget är
 [bangzulu/typeahead](https://github.com/bangzulu/typeahead) (API på platsuppslag.fly.dev).
 `web/serve.py` serverar sidan och skickar `/otp/…` vidare till OTP. Byt OTP med `OTP_URL` och platsuppslag med `PLACES_URL`.
-Kartbakgrund: lägg `CARTO_KEY` i `.env` (gratis nyckel på carto.com/basemaps/apikey). Utan nyckel används OpenStreetMaps kartbilder.
+Kartbakgrund: CARTO Positron i ljust läge och Dark Matter (något uppljusad, `.karta-mork` i style.css) i mörkt läge. `CARTO_KEY` i `.env` är valfri.
 Sökningen ligger i adressfältet, så en sökning kan delas eller laddas om.
 
 Störningar hämtas från SL Deviations (samma källa som sl.se/trafikläget och tabellen) via `web/serve.py`, högst ett anrop per minut.
