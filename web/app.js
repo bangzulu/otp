@@ -1,6 +1,8 @@
 // Resesök mot OpenTripPlanner (GTFS GraphQL-API, planConnection) i SL-stil.
 "use strict";
 (async () => {
+// Gemensamt UI från navet (linjebrickor, ikoner, platsuppslag, kartbakgrund); reservkopia i ui/ om navet inte svarar
+const UI = await import("https://navet-api.fly.dev/ui/v1/komponenter.js").catch(() => import("./ui/komponenter.js"));
 const $ = id => document.getElementById(id);
 const TZ = "Europe/Stockholm";
 const cfg = await fetch("config.json").then(r => r.json()).catch(() => ({}));
@@ -106,32 +108,14 @@ function durText(s) {
 const distText = m => m >= 1000 ? `${(m / 1000).toLocaleString("sv-SE", { maximumFractionDigits: 1 })} km` : `${Math.round(m / 10) * 10} m`;
 
 // ---------- linjer och trafikslag ----------
-const LOKALBANA = { 12: "#778da7", 21: "#b76933", 25: "#00a6a6", 26: "#00a6a6", 27: "#a05ea8", 28: "#a05ea8", 29: "#a05ea8" };
 function lineInfo(leg) {
-  const n = String(leg.route?.shortName ?? ""), num = parseInt(n, 10), mode = leg.mode;
-  const railish = mode === "RAIL" || mode === "TRAM" || mode === "MONORAIL";
-  let bg = "#4c5157", fg = "#fff", icon = "?", name = "Linje";
-  if (mode === "SUBWAY") {
-    icon = "T"; name = "Tunnelbana";
-    bg = num === 13 || num === 14 ? "#d71d24" : num >= 17 && num <= 19 ? "#179d4d" : "#0071bc";
-  } else if (railish && LOKALBANA[num]) { icon = "L"; name = "Lokalbana"; bg = LOKALBANA[num]; }
-  else if (railish && (num === 30 || num === 31)) { icon = "L"; name = "Spårväg"; bg = "#f08a00"; fg = "#12151a"; }
-  else if (railish && (num === 7 || num === 22)) { icon = "L"; name = "Spårväg"; bg = "#878787"; }
-  else if (mode === "RAIL") { icon = "J"; name = num >= 40 && num <= 48 ? "Pendeltåg" : "Tåg"; bg = num >= 40 && num <= 48 ? "#e5559a" : "#4c5157"; }
-  else if (mode === "TRAM") { icon = "L"; name = "Spårväg"; bg = "#878787"; }
-  else if (mode === "FERRY") { icon = "≈"; name = "Båt"; bg = "#00868f"; }
-  else if (["BUS", "COACH", "TROLLEYBUS"].includes(mode)) { icon = "B"; name = "Buss"; bg = "var(--bus)"; fg = "var(--bus-ink)"; }
-  return { n, bg, fg, icon, name };
+  const l = UI.linjeInfo({ mode: leg.mode, linje: leg.route?.shortName ?? "" });
+  return { n: l.linje, bg: l.bg, fg: l.fg, icon: l.bokstav, name: l.namn };
 }
-const badge = leg => {
-  const l = lineInfo(leg);
-  return `<span class="badge" title="${esc(l.name)} ${esc(l.n)}"><span class="mi" aria-hidden="true">${l.icon}</span><span class="line" style="--lc:${l.bg};--lt:${l.fg}">${esc(l.n)}</span></span>`;
-};
-const WALK_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="13.5" cy="3.8" r="2.2" fill="currentColor"/><path d="M12.6 8.2 10.4 15l-2.9 6.2M12.6 8.2l3 3.2 3.1 1M12.6 8.2l-3.4 1.9-1.6 3.6M11.3 13.2l3.1 3 1.2 5" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-const WARN_SVG = `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 3 2 21h20L12 3z" fill="#f5b400" stroke="#12151a" stroke-width="1.2" stroke-linejoin="round"/><path d="M12 10v5M12 17.6v.1" stroke="#12151a" stroke-width="2.2" stroke-linecap="round"/></svg>`;
-const LIFT_SVG = `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3" fill="currentColor"/><path d="M9 7.5 7 10h4L9 7.5zM9 16.5 7 14h4l-2 2.5z" fill="var(--page)"/><path d="M14 6.5h4v11h-4z" fill="none" stroke="var(--page)" stroke-width="1.6"/></svg>`;
-const MSG_ICON = { traffic: WARN_SVG, access: LIFT_SVG };
-const INFO_SVG = `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3" fill="currentColor"/><path d="M12 10.5v6M12 7.2v.1" stroke="var(--page)" stroke-width="2.4" stroke-linecap="round"/></svg>`;
+const badge = leg => UI.linjebrickaHtml({ mode: leg.mode, linje: leg.route?.shortName ?? "" });
+const WALK_SVG = UI.ikon("gang");
+const MSG_ICON = { traffic: UI.ikon("storning"), access: UI.ikon("hiss") };
+const INFO_SVG = UI.ikon("info");
 const CHEV = `<svg class="chev" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -145,9 +129,9 @@ function timeHtml(lt, { block = false } = {}) {
 const realTime = lt => lt.estimated?.time || lt.scheduledTime;
 
 // ---------- formulär ----------
-const from = new PlaceInput($("f-from"), { id: "from", api: PLACES });
-const to = new PlaceInput($("f-to"), { id: "to", api: PLACES });
-const via = new PlaceInput($("f-via"), { id: "via", api: PLACES });
+const from = new UI.Platsuppslag($("f-from"), { id: "from", api: PLACES });
+const to = new UI.Platsuppslag($("f-to"), { id: "to", api: PLACES });
+const via = new UI.Platsuppslag($("f-via"), { id: "via", api: PLACES });
 const W = new Weights($("weights-groups"));
 
 $("swap").addEventListener("click", () => {
@@ -504,7 +488,7 @@ function toggle(el, t, force = false) {
   el.querySelector(".head").setAttribute("aria-expanded", "true");
   const d = document.createElement("div");
   d.className = "detail";
-  d.innerHTML = `<div>${timelineHtml(t)}</div><div class="map" id="map" role="img" aria-label="Karta över resan"></div>`;
+  d.innerHTML = `<div>${timelineHtml(t)}</div><div class="map" id="map" role="region" aria-label="Karta över resan"></div>`;
   el.append(d);
   drawMap(t);
 }
@@ -601,35 +585,26 @@ function decode(str) {   // Google encoded polyline, precision 5
   }
   return pts;
 }
-// CSS-variabler (t.ex. bussfärgen) behöver lösas upp till riktiga färger för kartan.
-const cssColor = c => c.startsWith("var(") ? getComputedStyle(document.documentElement).getPropertyValue(c.slice(4, -1)).trim() : c;
 function drawMap(t) {
   if (!window.L) return;
-  const dark = matchMedia("(prefers-color-scheme: dark)").matches;
   map = L.map("map", { zoomControl: true, scrollWheelZoom: false, attributionControl: true });
-  // Med CARTO-nyckel: Positron/Dark Matter. Utan (som på Fly): OpenStreetMaps kartbilder, färgade i CSS till
-  // samma stil – gråskala i ljust läge, inverterad mörkgrå i mörkt läge (.karta-ljus / .karta-mork i style.css).
-  const stil = dark ? "karta-mork" : "karta-ljus";
-  if (cfg.cartoKey) L.tileLayer(`https://basemaps.cartocdn.com/rastertiles/${dark ? "dark_all" : "light_all"}/{z}/{x}/{y}{r}.png?key=${encodeURIComponent(cfg.cartoKey)}`, {
-    maxZoom: 19, className: dark ? "karta-mork carto" : "", attribution: "© OpenStreetMap contributors, © CARTO",
-  }).addTo(map);
-  else L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-    maxZoom: 19, className: stil, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-  }).addTo(map);
+  // Med CARTO-nyckel: Positron/Dark Matter. Utan (som på Fly): OpenStreetMaps kartbilder färgade i CSS (navet/ui).
+  UI.kartbakgrund(L, { cartoNyckel: cfg.cartoKey || "" }).addTo(map);
+  const gang = UI.farg("var(--muted)"), prick = UI.farg("var(--page)");
   const bounds = [];
   for (const l of t.legs) {
     const pts = l.legGeometry?.points ? decode(l.legGeometry.points) : [[l.from.lat, l.from.lon], [l.to.lat, l.to.lon]];
     bounds.push(...pts);
     if (l.transitLeg) {
-      const c = cssColor(lineInfo(l).bg);
+      const c = UI.farg(lineInfo(l).bg);
       L.polyline(pts, { color: c, weight: 6, opacity: .95 }).addTo(map);
-      for (const s of l.intermediatePlaces || []) L.circleMarker([s.lat, s.lon], { radius: 3, color: c, weight: 2, fillColor: "#fff", fillOpacity: 1 }).bindTooltip(s.name).addTo(map);
-      for (const p of [l.from, l.to]) L.circleMarker([p.lat, p.lon], { radius: 5, color: c, weight: 3, fillColor: "#fff", fillOpacity: 1 }).bindTooltip(p.name).addTo(map);
+      for (const s of l.intermediatePlaces || []) L.circleMarker([s.lat, s.lon], { radius: 3, color: c, weight: 2, fillColor: prick, fillOpacity: 1 }).bindTooltip(s.name).addTo(map);
+      for (const p of [l.from, l.to]) L.circleMarker([p.lat, p.lon], { radius: 5, color: c, weight: 3, fillColor: prick, fillOpacity: 1 }).bindTooltip(p.name).addTo(map);
     } else {
-      L.polyline(pts, { color: dark ? "#c1c2c6" : "#4c5157", weight: 4, dashArray: "2 8", lineCap: "round" }).addTo(map);
+      L.polyline(pts, { color: gang, weight: 4, dashArray: "2 8", lineCap: "round" }).addTo(map);
     }
   }
-  const label = (p, text) => L.marker([p.lat, p.lon], { icon: L.divIcon({ className: "", html: `<span class="mlabel">${text}</span>`, iconSize: [0, 0] }), keyboard: false }).addTo(map);
+  const label = (p, text) => L.marker([p.lat, p.lon], { icon: L.divIcon({ className: "", html: `<span class="sl-kartetikett">${text}</span>`, iconSize: [0, 0] }), keyboard: false }).addTo(map);
   label(t.legs[0].from, "Start");
   label(t.legs.at(-1).to, "Framme");
   map.fitBounds(bounds, { padding: [28, 28] });

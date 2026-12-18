@@ -1,4 +1,4 @@
-# Driftsätter på Fly: OTP (sl-otp, privat, nattens image från ghcr.io) och resesöket (sl-resesok, publikt).
+# Driftsätter på Fly: OTP (sl-otp, privat, nattens image från ghcr.io) och resesöket (resesok, publikt).
 # Körs när web/ eller Fly-konfigen ändras, eller manuellt. Grafen deployas också varje natt av build-graph.yml.
 # Kräver secret FLY (Fly organisationstoken).
 name: Fly
@@ -31,7 +31,7 @@ jobs:
 
       - name: Skapa apparna om de inte finns
         run: |
-          for a in sl-otp sl-resesok; do flyctl status -a $a > /dev/null 2>&1 || flyctl apps create $a --org personal; done
+          for a in sl-otp resesok; do flyctl status -a $a > /dev/null 2>&1 || flyctl apps create $a --org personal; done
 
       # OTP: nattens image (graf inbakad) från ghcr.io → Flys register → deploy. Bara privat Flycast-adress.
       - name: OTP
@@ -45,19 +45,26 @@ jobs:
           flyctl ips list -a sl-otp --json | grep -q '"private_v6"' || flyctl ips allocate-v6 --private -a sl-otp
           flyctl ips list -a sl-otp
 
+      # Reservkopia av navets gemensamma UI (används bara om navet-api inte svarar)
+      - name: Reservkopia av navet/ui
+        run: |
+          mkdir -p web/ui
+          curl -fsSL https://github.com/bangzulu/navet/archive/refs/heads/main.tar.gz | tar xz --strip-components=3 -C web/ui navet-main/ui/v1
+          ls web/ui
+
       - name: Resesöket
         env:
           CARTO_KEY: ${{ secrets.CARTO || secrets.CARTO_KEY }}
         run: |
           # Valfri kartnyckel (CARTO Dark Matter/Positron). Utan den färgas OSM-bilder i CSS.
-          if [ -n "$CARTO_KEY" ]; then flyctl secrets set CARTO_KEY="$CARTO_KEY" -a sl-resesok --stage; fi
-          flyctl deploy . --config deploy/fly/resesok.fly.toml --dockerfile docker/resesok.Dockerfile --app sl-resesok --remote-only --ha=false
-          flyctl ips list -a sl-resesok --json | grep -q '"v4"\|shared_v4' || flyctl ips allocate-v4 --shared -a sl-resesok
-          flyctl ips list -a sl-resesok --json | grep -q '"v6"' || flyctl ips allocate-v6 -a sl-resesok
+          if [ -n "$CARTO_KEY" ]; then flyctl secrets set CARTO_KEY="$CARTO_KEY" -a resesok --stage; fi
+          flyctl deploy . --config deploy/fly/resesok.fly.toml --dockerfile docker/resesok.Dockerfile --app resesok --remote-only --ha=false
+          flyctl ips list -a resesok --json | grep -q '"v4"\|shared_v4' || flyctl ips allocate-v4 --shared -a resesok
+          flyctl ips list -a resesok --json | grep -q '"v6"' || flyctl ips allocate-v6 -a resesok
 
       - name: Röktest live (startar OTP)
         run: |
-          U=https://sl-resesok.fly.dev
+          U=https://resesok.fly.dev
           for i in $(seq 1 12); do curl -fsS -o /dev/null --max-time 20 "$U/" && break; sleep 10; done
           echo "::notice title=Resesök::$(curl -sS -o /dev/null -w '%{http_code} %{time_total}s' "$U/")"
           q='{"query":"{ planConnection(origin:{location:{coordinate:{latitude:59.2771,longitude:17.9069}}} destination:{location:{coordinate:{latitude:59.3313,longitude:18.0605}}} first:2){ edges{ node{ duration legs{ mode route{shortName} } } } } }"}'

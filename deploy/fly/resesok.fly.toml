@@ -1,7 +1,7 @@
 # Resesöket (web/) på Fly: liten maskin som startar vid första besöket och då väcker OTP (via Flycast) och navet-api.
 # Medan sidan används hålls OTP vaken; efter IDLE_MIN minuter utan anrop stänger resesöket av sig självt, och OTP
 # och navet-api följer efter. Kallstart: sidan några sekunder, OTP ca 30–60 s.
-app = "sl-resesok"
+app = "resesok"
 primary_region = "arn"
 
 [env]

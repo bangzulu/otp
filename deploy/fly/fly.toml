@@ -1,4 +1,4 @@
-# Kör OTP och resesöket på Fly: OTP (sl-otp, privat, nattens image från ghcr.io) och resesöket (sl-resesok, publikt).
+# Kör OTP och resesöket på Fly: OTP (sl-otp, privat, nattens image från ghcr.io) och resesöket (resesok, publikt).
 # Imagen (OTP + nattens graf) deployas av .github/workflows/build-graph.yml varje natt
 # och av .github/workflows/fly.yml vid ändringar här.
 app = "sl-otp"
