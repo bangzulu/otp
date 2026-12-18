@@ -37,7 +37,13 @@ fi
 echo "Hämtar Sverige-OSM (bara om Geofabrik har en nyare fil)…"
 pbf=cache/sweden-latest.osm.pbf
 if [[ -f "$pbf" ]]; then
-  curl -fSL --retry 3 -z "$pbf" -o "$pbf" "$OSM_URL"
+  # Nås inte Geofabrik byggs grafen på den cachade filen i stället för att hela bygget faller
+  if curl -fSL --retry 3 --retry-all-errors --retry-delay 20 -z "$pbf" -o "$pbf.tmp" "$OSM_URL"; then
+    [[ -s "$pbf.tmp" ]] && mv "$pbf.tmp" "$pbf" || rm -f "$pbf.tmp"
+  else
+    echo "::warning::Geofabrik svarar inte – använder cachad OSM ($(date -r "$pbf" +%F))"
+    rm -f "$pbf.tmp"
+  fi
 else
   curl -fSL --retry 3 -o "$pbf" "$OSM_URL"
 fi
