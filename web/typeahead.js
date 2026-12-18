@@ -38,6 +38,8 @@ const modeIcons = (modes = [], nearby = []) =>
 
 const typeTag = r => r.type === "poi" ? (r.category || "Plats") : r.type === "address" ? "Adress" : "Hållplats";
 const labelOf = r => r.hint ? `${r.name} (${r.hint})` : r.name;
+// Gata utan husnummer (id "a123"; en adress med nummer har "a123:12")
+const isStreet = r => r && r.type === "address" && /^a\d+$/.test(r.id || "");
 
 // Delad cache och senaste platser för alla fält på sidan
 const CACHE = new Map();
@@ -58,6 +60,7 @@ class PlaceInput {
   constructor(field, { id, api, placeholder = "", onChange = () => {} }) {
     this.api = api; this.onChange = onChange;
     this.items = []; this.active = -1; this.value = null; this.ctrl = null; this.timer = null; this.seq = 0;
+    this.street = null;   // vald gata {id, name, hint}: markören står efter gatunamnet så att man kan skriva husnummer
     const wrap = document.createElement("div");
     wrap.className = "ta";
     wrap.innerHTML = `<input type="text" id="${id}" role="combobox" aria-autocomplete="list" aria-expanded="false"
@@ -72,7 +75,9 @@ class PlaceInput {
     this.clearBtn = wrap.querySelector(".clear");
     this.live = wrap.querySelector(".sr");
 
+    this.input.addEventListener("beforeinput", e => this.spaceBeforeNumber(e));
     this.input.addEventListener("input", () => {
+      if (this.street && !this.input.value.startsWith(this.street.name)) this.street = null;
       this.value = null; this.onChange(null); this.updateClear();
       clearTimeout(this.timer); this.timer = setTimeout(() => this.search(), 60);
     });
@@ -80,6 +85,7 @@ class PlaceInput {
     this.input.addEventListener("blur", () => setTimeout(() => this.close(), 120));
     this.input.addEventListener("focus", () => {
       wake(this.api);
+      if (this.value && this.street) { setTimeout(() => this.caretAfterStreet()); return; }   // gata: markören efter gatunamnet
       if (this.value) { this.input.select(); return; }       // ifyllt: markera så att man kan skriva direkt
       if (this.input.value.trim()) this.search(); else this.showRecent();
     });
@@ -106,6 +112,40 @@ class PlaceInput {
     return res;
   }
 
+  // Text i fältet -> sökfråga. Har man valt en gata och skriver husnummer står ortsnamnet kvar sist,
+  // "Ältavägen 12 (Älta)": det tas bort ur frågan och träffar på samma gata sorteras först.
+  query() {
+    const t = this.input.value, st = this.street;
+    if (!st || !t.startsWith(st.name)) return t;
+    let rest = t.slice(st.name.length);
+    const suffix = st.hint ? ` (${st.hint})` : "";
+    if (suffix && rest.endsWith(suffix)) rest = rest.slice(0, -suffix.length);
+    return (st.name + rest).replace(/\s+$/, "");
+  }
+  rankStreet(items) {
+    const st = this.street;
+    if (!st) return items;
+    const same = r => r.id === st.id || (r.id || "").startsWith(st.id + ":");
+    return [...items.filter(same), ...items.filter(r => !same(r))];
+  }
+  caretAfterStreet() {
+    if (!this.street || !this.input.value.startsWith(this.street.name)) return;
+    const pos = this.street.name.length;
+    this.input.setSelectionRange(pos, pos);
+  }
+  // Skriver man direkt efter gatunamnet läggs ett mellanslag in först: "Ältavägen" + "12" -> "Ältavägen 12"
+  spaceBeforeNumber(e) {
+    const st = this.street, el = this.input;
+    if (!st || e.inputType !== "insertText" || !e.data || /^\s/.test(e.data)) return;
+    const pos = st.name.length;
+    const after = el.value.slice(pos);
+    if (el.selectionStart !== pos || el.selectionEnd !== pos || !el.value.startsWith(st.name)
+        || !(after === "" || (st.hint && after === ` (${st.hint})`))) return;
+    e.preventDefault();
+    el.setRangeText(" " + e.data, pos, pos, "end");
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+
   showRecent() {
     const items = recent();
     if (!items.length) return;
@@ -114,7 +154,7 @@ class PlaceInput {
   }
 
   async search() {
-    const q = this.input.value;
+    const q = this.query();
     if (!q.trim()) { this.items = []; this.close(); return; }
     this.ctrl?.abort(); this.ctrl = new AbortController();
     const seq = ++this.seq;
@@ -124,9 +164,9 @@ class PlaceInput {
     this.waitTimer = setTimeout(() => { if (seq === this.seq) { this.items = []; this.render(q, "Söker …"); } }, 250);
     this.coldTimer = setTimeout(() => { if (seq === this.seq) { this.items = []; this.render(q, "Startar platsuppslaget, det tar några sekunder …"); } }, 1500);
     try {
-      const items = await this.fetch(q);
+      const items = this.rankStreet(await this.fetch(q));
       clearTimeout(this.waitTimer); clearTimeout(this.coldTimer);
-      if (seq !== this.seq || q !== this.input.value) return;
+      if (seq !== this.seq || q !== this.query()) return;
       this.items = items; this.active = items.length ? 0 : -1;
       this.render(q);
       this.live.textContent = items.length ? `${items.length} förslag` : "Inga träffar";
@@ -172,14 +212,21 @@ class PlaceInput {
   }
 
   choose(r) {
-    remember({ name: r.name, hint: r.hint, type: r.type, modes: r.modes || [], nearbyModes: r.nearbyModes || [], category: r.category, lat: r.lat, lon: r.lon });
+    remember({ id: r.id, name: r.name, hint: r.hint, type: r.type, modes: r.modes || [], nearbyModes: r.nearbyModes || [], category: r.category, lat: r.lat, lon: r.lon });
     this.set({ name: r.name, label: labelOf(r), lat: r.lat, lon: r.lon, type: r.type, modes: r.modes || [] });
     this.close();
+    if (isStreet(r)) {
+      // gatan är vald, men markören hamnar efter gatunamnet (före ortsnamnet) så att man kan skriva husnummer
+      this.street = { id: r.id, name: r.name, hint: r.hint };
+      if (document.activeElement === this.input) this.caretAfterStreet();
+      this.live.textContent = `${r.name} vald. Skriv husnummer eller gå vidare.`;
+    } else if (document.activeElement === this.input) this.input.select();   // skriver man igen ersätts valet
   }
 
   /** Sätt eller rensa värdet. v = {name, label, lat, lon} */
   set(v) {
     this.value = v;
+    this.street = null;
     this.input.value = v ? v.label : "";
     this.updateClear();
     this.onChange(v);
@@ -189,10 +236,10 @@ class PlaceInput {
   /** Om användaren skrivit men inte valt: ta första förslaget. */
   async resolve() {
     if (this.value) return this.value;
-    const q = this.input.value.trim();
+    const q = this.query().trim();
     if (!q) return null;
     this.ctrl?.abort(); this.ctrl = new AbortController();
-    const [r] = await this.fetch(q, 1);
+    const [r] = this.rankStreet(await this.fetch(q, this.street ? 8 : 1));
     if (r) this.choose(r);
     return this.value;
   }
