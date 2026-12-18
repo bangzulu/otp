@@ -47,7 +47,7 @@ jobs:
 
       - name: Resesöket
         env:
-          CARTO_KEY: ${{ secrets.CARTO_KEY }}
+          CARTO_KEY: ${{ secrets.CARTO || secrets.CARTO_KEY }}
         run: |
           # Valfri kartnyckel (CARTO Dark Matter/Positron). Utan den färgas OSM-bilder i CSS.
           if [ -n "$CARTO_KEY" ]; then flyctl secrets set CARTO_KEY="$CARTO_KEY" -a sl-resesok --stage; fi
