@@ -20,6 +20,21 @@
     {
       "modes": "WALK",
       "wheelchairAccessibility": {
+        "trip": {
+          "onlyConsiderAccessible": false,
+          "unknownCost": 0,
+          "inaccessibleCost": 3600
+        },
+        "stop": {
+          "onlyConsiderAccessible": false,
+          "unknownCost": 0,
+          "inaccessibleCost": 3600
+        },
+        "elevator": {
+          "onlyConsiderAccessible": false
+        },
+        "stairsReluctance": 25,
+        "inaccessibleStreetReluctance": 25,
         "enabled": true
       }
     }
