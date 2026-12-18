@@ -53,6 +53,18 @@ jobs:
           curl -fsSL https://github.com/bangzulu/navet/archive/refs/heads/main.tar.gz | tar xz --strip-components=3 -C web/ui navet-main/ui/v1
           ls web/ui
 
+      # Testgrenen test/karta (sökpanel + karta) följer med och nås på resesok.fly.dev/karta/. Huvudsidan påverkas inte.
+      # Kör workflowet manuellt efter en push till grenen. Saknas grenen hoppas steget över.
+      - name: Testversion från grenen test/karta
+        run: |
+          if git fetch --depth 1 origin test/karta 2>/dev/null; then
+            mkdir -p web/karta
+            git archive FETCH_HEAD web | tar -x --strip-components=1 -C web/karta
+            cp -r web/ui web/karta/ui
+            rm -rf web/karta/karta
+            ls web/karta
+          else echo "::notice::Ingen gren test/karta"; fi
+
       # Resesöket körs på båda adresserna så länge: resesok.fly.dev är ny och stoppas av vissa nätverksfilter
       # (t.ex. på jobbet) som blockerar nya domännamn. Sätt VIDAREKOPPLA=true när resesok.fly.dev går att nå
       # överallt, så skickar sl-resesok.fly.dev vidare dit i stället (deploy/fly/vidarekoppling.py).
@@ -69,6 +81,7 @@ jobs:
             flyctl ips list -a $a --json | grep -q '"v4"\|shared_v4' || flyctl ips allocate-v4 --shared -a $a
             flyctl ips list -a $a --json | grep -q '"v6"' || flyctl ips allocate-v6 -a $a
           done
+          if [ -d web/karta ]; then curl -fsS --retry 6 --retry-delay 10 --retry-all-errors -o /dev/null https://resesok.fly.dev/karta/ && echo "::notice title=Testversion::https://resesok.fly.dev/karta/"; fi
           if [ "$VIDAREKOPPLA" = "true" ]; then
             flyctl deploy . --config deploy/fly/sl-resesok.fly.toml --dockerfile docker/vidarekoppling.Dockerfile --app sl-resesok --remote-only --ha=false
           fi

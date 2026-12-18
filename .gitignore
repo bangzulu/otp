@@ -4,3 +4,4 @@ work/
 .venv/
 web/ui/
 web/__pycache__/
+web/karta/
