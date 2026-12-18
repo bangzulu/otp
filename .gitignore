@@ -3,3 +3,4 @@ cache/
 work/
 .venv/
 web/ui/
+web/__pycache__/
