@@ -215,3 +215,7 @@ footer.site{background:var(--topbar);color:var(--topbar-ink);font-size:var(--fs-
 .mapchoice button{min-height:44px;padding:0 14px;border:2px solid var(--link);border-radius:var(--r);background:var(--surface);color:var(--link);font:625 15px var(--font);cursor:pointer;text-align:left}
 .mapchoice button:hover{background:var(--card-hover)}
 .bigmap .leaflet-popup-content-wrapper,.bigmap .leaflet-popup-tip{background:var(--surface);color:var(--text)}
+/* Testvyn: Från och Till under varandra, bytknappen till höger */
+.ws .fromto{grid-template-columns:minmax(0,1fr) 44px;grid-template-areas:"from swap" "to swap"}
+.ws #f-from{grid-area:from}.ws #f-to{grid-area:to}
+.ws .swap{grid-area:swap;align-self:center;transform:rotate(90deg)}
