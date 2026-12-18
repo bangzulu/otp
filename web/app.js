@@ -344,6 +344,8 @@ function transferMin(a, b) {
 /** Poäng i minuter, lägre är bättre. Väntan före första påstigningen räknas inte. */
 function score(t) {
   let sc = 0, prevTransit = null, prevEnd = null;
+  // Stegfritt: gång/rullning väger mer, så att byte med hiss slår en lång promenad
+  const walkWeight = state.f?.wheelchair ? (RK.stegfrittWalkWeight ?? 3) : RK.walkWeight;
   for (const l of t.legs) {
     const start = ms(realTime(l.start)), end = ms(realTime(l.end)), min = (end - start) / 60000;
     if (prevTransit && prevEnd != null && start > prevEnd)
@@ -352,7 +354,7 @@ function score(t) {
       sc += min * (RK.modeWeight[modeGroup(l.mode)] ?? 1);
       if (prevTransit) sc += transferMin(prevTransit.mode, l.mode);
       prevTransit = l;
-    } else sc += min * RK.walkWeight;
+    } else sc += min * walkWeight;
     prevEnd = end;
   }
   return Math.round(sc * 10) / 10;

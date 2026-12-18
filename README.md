@@ -67,7 +67,8 @@ router-config släpper igenom okända hållplatser och turer utan extra kostnad 
 hållplats och tur blev varje byte så dyrt att OTP hellre lät folk gå 1,6 km (Slussen → Gotlandsgatan i stället för byte till
 Skanstull). Om vägen är stegfri avgör OSM-gångnätet (hissar, trappor, rulltrappor). Med stegfritt skickar resesöket
 dessutom `walk.reluctance` 4 och `walk.boardCost` 300 (i stället för 2,5 och 600), så att byte + hiss väger lättare än en lång
-promenad. Reglagen under Viktning går före.
+promenad. Resesökets egen rangordning räknar då gång ×3 i stället för ×1,3 (`ranking.stegfrittWalkWeight`). Reglagen
+under Viktning går före.
 `transferRequests` i build-config beräknar även stegfria byten. Gångsträckorna visar hissar, rulltrappor, trappor och entréer
 från OSM (t.ex. Stadshagen, där hissar och rulltrappor har SL:s referensnummer).
 `scripts/fix_osm.py` körs i `make data` och rättar hisslinjer (`highway=elevator` på en way) vars punkter också är taggade
