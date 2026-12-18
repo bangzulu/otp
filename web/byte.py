@@ -356,8 +356,11 @@ def annotera(svar, index):
                     b = (((leg.get("from") or {}).get("stop")) or {})
                     ida, idb = a.get("gtfsId", "").split(":")[-1], b.get("gtfsId", "").split(":")[-1]
                     spar = b.get("platformCode")
+                    tag = leg.get("mode") in TAGSLAG
                     if ida and ida == idb:
-                        text = "Byt tåg vid samma spår"
+                        text = "Byt tåg vid samma spår" if tag else (f"Byt vid samma läge ({spar})" if spar else "Byt vid samma hållplats")
+                    elif not tag:
+                        text = f"Byt till läge {spar}" if spar else None
                     elif spar and index.samma_perrong(ida, idb):
                         text = f"Byt till spår {spar} på andra sidan perrongen"
                     elif spar:
@@ -392,7 +395,8 @@ def annotera(svar, index):
             # Uppgång vid start och mål: vilken man går in eller ut genom
             fran_hpl, till_hpl = (leg.get("from") or {}).get("stop"), (leg.get("to") or {}).get("stop")
             upp = None
-            if bool(fran_hpl) != bool(till_hpl):
+            granne = fore if fran_hpl else efter      # tåget man kliver av eller på
+            if bool(fran_hpl) != bool(till_hpl) and (granne or {}).get("mode") in TAGSLAG:
                 upp = index.uppgang_for(avkoda_polyline((leg.get("legGeometry") or {}).get("points") or ""))
                 if upp:
                     leg.setdefault("navet", {})["uppgang"] = f"Gå ut via {upp}" if fran_hpl else f"Gå in via {upp}"
