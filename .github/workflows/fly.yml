@@ -59,7 +59,7 @@ jobs:
       - name: Resesöket
         env:
           CARTO_KEY: ${{ secrets.CARTO || secrets.CARTO_KEY }}
-          VIDAREKOPPLA: "false"
+          VIDAREKOPPLA: "true"
         run: |
           appar="resesok"; [ "$VIDAREKOPPLA" = "true" ] || appar="resesok sl-resesok"
           for a in $appar; do
