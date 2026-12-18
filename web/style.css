@@ -178,3 +178,4 @@ footer.site{background:var(--topbar);color:var(--topbar-ink);font-size:var(--fs-
 /* ikoner från navet (utan egen storlek) */
 .alertflag svg,.alert>svg{width:20px;height:20px;flex:none}
 .walk svg{width:18px;height:18px}
+header nav{display:flex;gap:32px;flex-wrap:wrap}
