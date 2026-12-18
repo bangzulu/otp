@@ -219,3 +219,4 @@ footer.site{background:var(--topbar);color:var(--topbar-ink);font-size:var(--fs-
 .ws .fromto{grid-template-columns:minmax(0,1fr) 44px;grid-template-areas:"from swap" "to swap"}
 .ws #f-from{grid-area:from}.ws #f-to{grid-area:to}
 .ws .swap{grid-area:swap;align-self:center;transform:rotate(90deg)}
+header nav{display:flex;gap:32px;flex-wrap:wrap}
