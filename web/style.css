@@ -184,10 +184,10 @@ body.wmode .cost{display:block}
 .tl .bar{position:relative;display:flex;justify-content:center}
 .tl .bar::before{content:"";position:absolute;top:8px;bottom:-8px;width:6px;border-radius:3px;background:var(--lc,#4c5157)}
 .tl .leg.walking .bar::before{width:0;border-left:4px dotted var(--muted);background:none;border-radius:0}
-.tl .bar::after{content:"";position:relative;top:6px;width:12px;height:12px;border-radius:50%;background:var(--surface);border:3px solid var(--lc,#4c5157);z-index:1}
+.tl .bar::after{content:"";position:relative;top:4px;flex:none;box-sizing:border-box;width:18px;height:18px;aspect-ratio:1;border-radius:50%;background:var(--surface);border:3px solid var(--lc,#4c5157);z-index:1}
 .tl .leg.walking .bar::after{border-color:var(--muted)}
 .tl .leg.nodot .bar::after{visibility:hidden}
-.tl .leg.nodot .bar::before{top:-8px}
+.tl .leg.nodot .bar::before{top:0}
 .tl .body{padding-bottom:16px}
 .tl .stopname{display:flex;justify-content:space-between;gap:8px;align-items:flex-start;font-weight:625}
 .tl .meta{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
@@ -212,6 +212,9 @@ body.wmode .cost{display:block}
 .stops li{display:grid;grid-template-columns:44px minmax(0,1fr);gap:8px;padding:2px 0;font-variant-numeric:tabular-nums;color:var(--muted)}
 .tl .end{display:grid;grid-template-columns:52px 14px minmax(0,1fr);column-gap:12px}
 .tl .end .bar::before{display:none}
+/* Slutet på ett tågben som inte är sista raden: linjen fortsätter (prickad) från ringen ned till nästa ben, hur mycket
+   innehåll (spår, meddelanden) raden än har */
+.tl .end:not(:last-child) .bar::before{display:block;top:20px;bottom:0;width:0;border-left:4px dotted var(--muted);background:none;border-radius:0}
 .summary{margin-top:8px;padding-top:12px;border-top:1px solid var(--line);color:var(--muted);font-size:var(--fs-small)}
 
 .empty{background:var(--card);border-radius:var(--r);padding:24px;text-align:center}

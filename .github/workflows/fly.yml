@@ -46,7 +46,11 @@ jobs:
           flyctl ips list -a sl-otp
 
       - name: Resesöket
+        env:
+          CARTO_KEY: ${{ secrets.CARTO_KEY }}
         run: |
+          # Valfri kartnyckel (CARTO Dark Matter/Positron). Utan den färgas OSM-bilder i CSS.
+          if [ -n "$CARTO_KEY" ]; then flyctl secrets set CARTO_KEY="$CARTO_KEY" -a sl-resesok --stage; fi
           flyctl deploy . --config deploy/fly/resesok.fly.toml --dockerfile docker/resesok.Dockerfile --app sl-resesok --remote-only --ha=false
           flyctl ips list -a sl-resesok --json | grep -q '"v4"\|shared_v4' || flyctl ips allocate-v4 --shared -a sl-resesok
           flyctl ips list -a sl-resesok --json | grep -q '"v6"' || flyctl ips allocate-v6 -a sl-resesok
