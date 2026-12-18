@@ -2,4 +2,5 @@
 !config/router-config.json
 !work/graph.obj
 !web
+!deploy/fly/vidarekoppling.py
 web/__pycache__

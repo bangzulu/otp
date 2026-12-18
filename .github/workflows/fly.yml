@@ -10,6 +10,7 @@ on:
       - "web/**"
       - "deploy/fly/**"
       - "docker/resesok.Dockerfile"
+      - "docker/vidarekoppling.Dockerfile"
       - ".github/workflows/fly.yml"
   workflow_dispatch:
 
@@ -61,6 +62,14 @@ jobs:
           flyctl deploy . --config deploy/fly/resesok.fly.toml --dockerfile docker/resesok.Dockerfile --app resesok --remote-only --ha=false
           flyctl ips list -a resesok --json | grep -q '"v4"\|shared_v4' || flyctl ips allocate-v4 --shared -a resesok
           flyctl ips list -a resesok --json | grep -q '"v6"' || flyctl ips allocate-v6 -a resesok
+
+      # Gamla adressen sl-resesok.fly.dev skickar vidare till resesok.fly.dev
+      - name: Vidarekoppling från sl-resesok
+        run: |
+          flyctl deploy . --config deploy/fly/sl-resesok.fly.toml --dockerfile docker/vidarekoppling.Dockerfile --app sl-resesok --remote-only --ha=false
+          for i in 1 2 3 4 5 6; do loc=$(curl -sS -o /dev/null -w '%{http_code} %{redirect_url}' --max-time 20 "https://sl-resesok.fly.dev/?from=x") && echo "$loc" | grep -q "^301 https://resesok.fly.dev/?from=x" && break; sleep 10; done
+          echo "::notice title=sl-resesok::$loc"
+          echo "$loc" | grep -q "^301 https://resesok.fly.dev/"
 
       - name: Röktest live (startar OTP)
         run: |
