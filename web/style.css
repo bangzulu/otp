@@ -293,7 +293,7 @@ header nav{display:flex;gap:32px;flex-wrap:wrap}
 .walk.street{color:var(--text)}
 /* Jämförelse över resförslagen */
 .jamfor{margin:0 0 8px}
-.jf-rad{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.jf-rad{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
 .jf{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-areas:"ic n" "t t" "d d";column-gap:8px;row-gap:2px;align-items:center;align-content:start;text-align:left;
   min-height:44px;padding:10px 12px;border:2px solid transparent;border-radius:var(--r);background:var(--surface);color:var(--text);font:inherit;cursor:pointer}
 .jf:hover:not([disabled]){border-color:var(--link)}
@@ -306,6 +306,5 @@ header nav{display:flex;gap:32px;flex-wrap:wrap}
 .jf-d{grid-area:d;font-size:var(--fs-small);color:var(--muted)}
 .jf-note{margin:8px 0 0;font-size:var(--fs-small);color:var(--muted)}
 .jamfor .loading{margin:0;color:var(--muted)}
-@media (max-width:520px){.jf-rad{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .tl .leg.street .bar::before{border-left:4px solid var(--text)}
 .tl .leg.street .bar::after{border-color:var(--text)}
