@@ -176,7 +176,7 @@ big.on("click", e => {
 let hoverKey = null;
 function drawTrips(fit = false) {
   tripsLayer.clearLayers();
-  const trips = mode === "folj" && follow ? [follow.trip] : mode === "sok" ? state.trips || [] : [];
+  const trips = mode === "folj" && follow ? [follow.trip] : mode === "sok" ? visibleTrips() : [];
   if (!trips.length) { if (fit && mode === "sok") fitPins(); drawVehicles(); return; }
   const sel = mode === "folj" ? tripKey(follow.trip) : state.open || hoverKey;
   const gang = UI.farg("var(--muted)"), prick = UI.farg("var(--page)"), gra = UI.farg("var(--neutral)");
@@ -532,17 +532,23 @@ async function moreRoutes(dir) {
 }
 
 // ---------- resultatlista ----------
+// Jämförelsens knappar väljer vad listan visar: kollektivt (plus valda kombinationer) eller bil/cykel + kollektivt.
+const visibleTrips = () => state.view?.startsWith("K") ? state.kombiBest?.[state.view.slice(1)] || [] : state.trips || [];
 function render() {
   const list = $("list");
+  const kv = state.view?.startsWith("K");
+  $("earlier").parentElement.hidden = $("later").parentElement.hidden = kv;
   $("earlier").disabled = ALT ? !state.trips.length : !state.page?.startCursor;
   $("later").disabled = ALT ? !state.trips.length : !state.page?.endCursor;
-  if (!state.trips.length) {
-    const msg = (state.errors || []).map(e => ERRORS[e.code] || e.description).filter(Boolean)[0] || "Vi hittade inga resor för din sökning.";
+  const vis = visibleTrips();
+  if (!vis.length) {
+    const msg = kv ? `Inga rimliga resor med ${STREET[state.view.slice(1)].tag.toLowerCase()} för den här sökningen.`
+      : (state.errors || []).map(e => ERRORS[e.code] || e.description).filter(Boolean)[0] || "Vi hittade inga resor för din sökning.";
     list.innerHTML = `<div class="empty">${esc(msg)}</div>`;
     drawTrips(true);
     return;
   }
-  const trips = [...state.trips].sort((a, b) => new Date(realTime(a.legs[0].start)) - new Date(realTime(b.legs[0].start)));
+  const trips = [...vis].sort((a, b) => new Date(realTime(a.legs[0].start)) - new Date(realTime(b.legs[0].start)));
   let lastDay = null, html = "";
   trips.forEach((t, i) => {
     const day = dayLabel(t.legs[0].start.scheduledTime);
@@ -717,8 +723,8 @@ const parkName = p => (p.vehicleParking?.name && !/^P\+R$/i.test(p.vehicleParkin
 // Bil + kollektivt: kort bilresa till en station med spårtrafik. Bussar tas inte med (man ska inte parkera vid en
 // busshållplats), och bilen viktas upp så att OTP hellre parkerar tidigt. Resor med lång bilsträcka sorteras bort nedan.
 const KOMBI = {
-  CAR: { carReluctance: 3, noBus: true, maxAccessMin: 25, maxShare: .4, accessWeight: 1 },
-  BICYCLE: { maxAccessMin: 35, maxShare: .6, accessWeight: .3 },
+  CAR: { carReluctance: 3, noBus: true, maxAccessMin: 25, maxShare: .4, accessWeight: 1, minAccessM: 2000 },
+  BICYCLE: { maxAccessMin: 40, maxShare: .6, accessWeight: .3, minAccessM: 1500, minGainMin: 3 },
 };
 const DIRECT_Q = `query D($from: PlanLabeledLocationInput!, $to: PlanLabeledLocationInput!, $dateTime: PlanDateTimeInput) {
   ${["BICYCLE", "WALK"].map(m => `${m}: planConnection(origin: $from, destination: $to, dateTime: $dateTime, first: 1,
@@ -740,6 +746,7 @@ function startExtras() {
   $("jamfor").hidden = false;
   $("jamfor").innerHTML = `<p class="loading">Jämför med andra färdsätt …</p>`;
   directShown = null; directLayer.clearLayers(); tripsLayer.addTo(big); vehLayer.addTo(big);
+  state.view = "T"; state.kombiBest = null;
   const direct = gql(DIRECT_Q, { from: base.from, to: base.to, dateTime: base.dateTime }).catch(() => null);
   // Kombinerade resor räknas alltid fram (till jämförelsen); i listan visas de bara om de valts under filter.
   const combos = Promise.all(Object.keys(STREET).map(m =>
@@ -747,6 +754,7 @@ function startExtras() {
   return { no, direct, combos };
 }
 const accessLeg = t => t.legs.find(l => l.mode === t._kombi);
+const bestKombi = m => (state.kombiBest?.[m] || []).reduce((b, t) => !b || kombiScore(t) < kombiScore(b) ? t : b, null);
 const kombiScore = t => t.duration / 60 + KOMBI[t._kombi].accessWeight * accessLeg(t).duration / 60;
 /** Rimliga kombinerade resor: kort bil-/cykelsträcka, kollektivtrafik som gör jobbet, inte mycket sämre än kollektivt. */
 function reasonable(cands, transit) {
@@ -756,14 +764,18 @@ function reasonable(cands, transit) {
     const ride = t.legs.filter(l => l.transitLeg).reduce((s, l) => s + l.duration, 0);
     if (!acc || !ride) return false;
     if (acc.duration > k.maxAccessMin * 60 || acc.duration > k.maxShare * t.duration) return false;
+    // inte för korta sträckor (då går man), och cykel bara när den gör resan snabbare än kollektivt hela vägen
+    if (k.minAccessM && acc.distance < k.minAccessM) return false;
+    if (k.minGainMin && !(t.duration <= best - k.minGainMin * 60)) return false;
     return t.duration <= best * 1.15 + 300;
   });
   const by = {}, seen = new Set();
   for (const t of ok.sort((a, b) => kombiScore(a) - kombiScore(b))) {
     const sig = `${t._kombi}|${routeSig(t)}|${realTime(t.legs[0].start)}`;
     if (seen.has(sig)) continue; seen.add(sig);
-    if ((by[t._kombi] ||= []).length < 2) by[t._kombi].push(t);
+    if ((by[t._kombi] ||= []).length < 6) by[t._kombi].push(t);
   }
+  for (const m in by) by[m].sort((a, b) => ms(realTime(a.legs[0].start)) - ms(realTime(b.legs[0].start)));
   return by;
 }
 async function applyExtras(x) {
@@ -772,7 +784,7 @@ async function applyExtras(x) {
   state.direct = d;
   const transit = state.trips.filter(t => !t._kombi);
   state.kombiBest = reasonable(c.flat(), transit);
-  const add = (state.f.kombi || []).flatMap(m => state.kombiBest[m] || []).filter(t => !transit.some(o => tripKey(o) === tripKey(t)));
+  const add = (state.f.kombi || []).flatMap(m => (state.kombiBest[m] || []).slice().sort((a, b) => kombiScore(a) - kombiScore(b)).slice(0, 2)).filter(t => !transit.some(o => tripKey(o) === tripKey(t)));
   if (add.length || state.trips.length !== transit.length) { state.trips = [...transit, ...add]; render(); }
   renderJamfor();
 }
@@ -781,11 +793,12 @@ function renderJamfor() {
   const fast = transit.length ? Math.min(...transit.map(t => t.duration)) : null;
   const node = m => d?.[m]?.edges?.[0]?.node;
   const dist = m => node(m)?.legs.reduce((s, l) => s + l.distance, 0);
-  const tile = (key, icon, name, dur, sub = "", pressable = true) => `<button type="button" class="jf" data-m="${key}" ${pressable && dur ? `aria-pressed="${directShown === key}"` : "disabled"}>
+  const pressed = key => key === "T" || key.startsWith("K") ? state.view === key : directShown === key;
+  const tile = (key, icon, name, dur, sub = "") => `<button type="button" class="jf${key === "T" || key.startsWith("K") ? " vy" : ""}" data-m="${key}" ${dur ? `aria-pressed="${pressed(key)}"` : "disabled"}>
       <span class="jf-ic">${icon}</span><span class="jf-n">${name}</span><span class="jf-t">${dur ? durText(dur) : "–"}</span>${sub ? `<span class="jf-d">${sub}</span>` : ""}</button>`;
-  const tiles = [tile("T", BUS_SVG, "Kollektivt", fast, fast ? "snabbaste" : "", false)];
+  const tiles = [tile("T", BUS_SVG, "Kollektivt", fast, fast ? "snabbaste" : "")];
   for (const m of Object.keys(STREET)) {
-    const t = state.kombiBest?.[m]?.[0];
+    const t = bestKombi(m);
     if (t) tiles.push(tile(`K${m}`, `${STREET[m].icon}`, `${STREET[m].name} + kollektivt`, t.duration, `${STREET[m].name.toLowerCase()} ${mins(accessLeg(t).duration)} min till ${esc(t.legs.find(l => l.transitLeg).from.name)}`));
   }
   // Cykel och gång bara när det är rimligt: cykel högst 1,5 tim, gång högst 1 tim (eller inte längre än kollektivt)
@@ -794,15 +807,21 @@ function renderJamfor() {
   if (walk && (walk.duration <= 60 * 60 || (fast && walk.duration <= fast))) tiles.push(tile("WALK", WALK_SVG, "Gång", walk.duration, distText(dist("WALK"))));
   $("jamfor").hidden = false;
   $("jamfor").innerHTML = `<h2 class="sr">Jämför färdsätt</h2><div class="jf-rad">${tiles.join("")}</div>
-    <p class="jf-note">Tryck på ett färdsätt för att se vägen på kartan.${(state.f.kombi || []).filter(m => !state.kombiBest?.[m]?.length).map(m => ` ${STREET[m].tag}: inga rimliga resor för den här sökningen.`).join("")}</p>`;
-  for (const b of $("jamfor").querySelectorAll(".jf:not([disabled])")) b.addEventListener("click", () => showDirect(b.dataset.m));
+    <p class="jf-note">Kollektivt och kombinationerna visar sina resor i listan, cykel och gång visar vägen på kartan.${(state.f.kombi || []).filter(m => !state.kombiBest?.[m]?.length).map(m => ` ${STREET[m].tag}: inga rimliga resor för den här sökningen.`).join("")}</p>`;
+  for (const b of $("jamfor").querySelectorAll(".jf:not([disabled])")) b.addEventListener("click", () => b.classList.contains("vy") ? setView(b.dataset.m) : showDirect(b.dataset.m));
 }
 const directLayer = L.layerGroup().addTo(big);
 let directShown = null;
+function setView(v) {
+  if (directShown) showDirect(directShown);       // stäng cykel/gång på kartan
+  state.view = v; state.open = null; hoverKey = null;
+  render(); renderJamfor();
+  $("jamfor").querySelector(`.jf[data-m="${v}"]`)?.focus();
+}
 function showDirect(m) {
   directLayer.clearLayers();
   directShown = directShown === m ? null : m;
-  for (const b of $("jamfor").querySelectorAll(".jf[aria-pressed]")) b.setAttribute("aria-pressed", String(b.dataset.m === directShown));
+  for (const b of $("jamfor").querySelectorAll(".jf[aria-pressed]:not(.vy)")) b.setAttribute("aria-pressed", String(b.dataset.m === directShown));
   tripsLayer[directShown ? "remove" : "addTo"](big); vehLayer[directShown ? "remove" : "addTo"](big);
   if (!directShown) { drawTrips(true); return; }
   const legPts = l => l.legGeometry?.points ? decode(l.legGeometry.points) : [[l.from.lat, l.from.lon], [l.to.lat, l.to.lon]];
@@ -812,13 +831,7 @@ function showDirect(m) {
     L.polyline(pts, { color: UI.farg("var(--page)"), weight: 9, opacity: .9, interactive: false }).addTo(directLayer);
     L.polyline(pts, { color, weight: 5, dashArray: dash, lineCap: "round", interactive: false }).addTo(directLayer);
   };
-  if (m.startsWith("K")) {   // kombinerad resa: hela resan, kollektivtrafiken i linjens färg
-    const t = state.kombiBest?.[m.slice(1)]?.[0];
-    for (const l of t?.legs || []) line(legPts(l), UI.farg(l.transitLeg ? lineInfo(l).bg : l.mode === "WALK" ? "var(--muted)" : "var(--text)"),
-      l.mode === "WALK" ? "2 8" : l.mode === "BICYCLE" ? "10 6" : null);
-    const pl = t && accessLeg(t)?.to;
-    if (pl) L.circleMarker([pl.lat, pl.lon], { radius: 7, color: UI.farg("var(--page)"), weight: 2, fillColor: UI.farg("var(--text)"), fillOpacity: 1 }).bindTooltip(parkName(pl)).addTo(directLayer);
-  } else {
+  {
     const n = state.direct?.[m]?.edges?.[0]?.node;
     for (const l of n?.legs || []) line(legPts(l), UI.farg("var(--text)"), m === "WALK" ? "2 8" : "10 6");
   }
@@ -834,7 +847,7 @@ const geoDist = (a, b, c, d) => { const x = (d - b) * Math.cos((a + c) / 2 * Mat
 const plural = (n, en, fl) => `${n} ${n === 1 ? en : fl}`;
 
 function trackedLegs() {
-  const now = Date.now(), trips = mode === "folj" && follow ? [follow.trip] : mode === "sok" ? state.trips || [] : [];
+  const now = Date.now(), trips = mode === "folj" && follow ? [follow.trip] : mode === "sok" ? visibleTrips() : [];
   return trips.flatMap(t => t.legs).filter(l => l.transitLeg && l.trip?.pattern?.code
     && ms(realTime(l.end)) > now - 2 * 60_000 && ms(realTime(l.start)) < now + 90 * 60_000);
 }
@@ -936,7 +949,7 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden) { po
 const vehLayer = L.layerGroup().addTo(big);
 function drawVehicles() {
   vehLayer.clearLayers();
-  const trips = mode === "folj" && follow ? [follow.trip] : mode === "sok" ? state.trips || [] : [];
+  const trips = mode === "folj" && follow ? [follow.trip] : mode === "sok" ? visibleTrips() : [];
   const sel = mode === "folj" ? tripKey(follow.trip) : state.open || hoverKey;
   const seen = new Set();
   for (const t of trips) {
