@@ -51,8 +51,8 @@ query Plan(
           distance
           start { scheduledTime estimated { time delay } }
           end { scheduledTime estimated { time delay } }
-          from { name lat lon stop { gtfsId name platformCode } }
-          to { name lat lon stop { gtfsId name platformCode } }
+          from { name lat lon stop { gtfsId name platformCode } vehicleParking { name } }
+          to { name lat lon stop { gtfsId name platformCode } vehicleParking { name } }
           route { gtfsId shortName longName color textColor mode agency { name } }
           legGeometry { points }
           alerts { id alertHeaderText alertDescriptionText }

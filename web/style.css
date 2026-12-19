@@ -287,3 +287,25 @@ header nav{display:flex;gap:32px;flex-wrap:wrap}
   .ws.mina::before{grid-area:2/1/4/2}
   .ws.mina .bigmap{grid-area:2/1;position:relative!important;top:auto;height:38vh;max-height:none;margin:clamp(16px,2.5vw,24px) clamp(16px,2.5vw,24px) 0}
 }
+/* Börja resan med bil/cykel */
+.kombi{margin-top:12px}
+.kombitag{display:inline-block;margin-left:10px;vertical-align:middle;padding:0 8px;border-radius:var(--r);background:var(--chip);font-size:var(--fs-small);line-height:24px;font-weight:625;color:var(--text)}
+.walk.street{color:var(--text)}
+/* Jämförelse över resförslagen */
+.jamfor{margin:0 0 8px}
+.jf-rad{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.jf{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-areas:"ic n" "t t" "d d";column-gap:8px;row-gap:2px;align-items:center;align-content:start;text-align:left;
+  min-height:44px;padding:10px 12px;border:2px solid transparent;border-radius:var(--r);background:var(--surface);color:var(--text);font:inherit;cursor:pointer}
+.jf:hover:not([disabled]){border-color:var(--link)}
+.jf[disabled]{cursor:default;opacity:1}
+.jf[aria-pressed="true"]{border-color:var(--link);box-shadow:inset 0 0 0 1px var(--link)}
+.jf:focus-visible{outline:3px solid var(--link);outline-offset:2px}
+.jf-ic{grid-area:ic;display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--chip)}
+.jf-n{grid-area:n;font-size:var(--fs-small);color:var(--muted)}
+.jf-t{grid-area:t;margin-top:6px;font-weight:625;font-size:clamp(17px,calc(16.6px + .1vw),19px);white-space:nowrap}
+.jf-d{grid-area:d;font-size:var(--fs-small);color:var(--muted)}
+.jf-note{margin:8px 0 0;font-size:var(--fs-small);color:var(--muted)}
+.jamfor .loading{margin:0;color:var(--muted)}
+@media (max-width:520px){.jf-rad{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.tl .leg.street .bar::before{border-left:4px solid var(--text)}
+.tl .leg.street .bar::after{border-color:var(--text)}

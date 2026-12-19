@@ -197,6 +197,9 @@ function drawTrips(fit = false) {
           for (const s of l.intermediatePlaces || []) L.circleMarker([s.lat, s.lon], { ...opt, radius: 3, color: c, weight: 2, fillColor: prick, fillOpacity: 1 }).bindTooltip(s.name).addTo(grp);
           for (const p of [l.from, l.to]) L.circleMarker([p.lat, p.lon], { ...opt, radius: 5, color: c, weight: 3, fillColor: prick, fillOpacity: 1 }).bindTooltip(p.name).addTo(grp);
         }
+      } else if (STREET[l.mode]) {
+        L.polyline(pts, { ...opt, color: dim ? gra : UI.farg("var(--text)"), weight: focus ? 5 : 3, opacity: dim ? .5 : .85, dashArray: l.mode === "BICYCLE" ? "10 6" : null }).addTo(grp);
+        if (focus && l.to.vehicleParking) L.circleMarker([l.to.lat, l.to.lon], { ...opt, radius: 7, color: UI.farg("var(--page)"), weight: 2, fillColor: UI.farg("var(--text)"), fillOpacity: 1 }).bindTooltip(parkName(l.to)).addTo(grp);
       } else {
         L.polyline(pts, { ...opt, color: gang, weight: focus ? 4 : 3, dashArray: "2 8", lineCap: "round", opacity: dim ? .5 : 1 }).addTo(grp);
       }
@@ -298,6 +301,7 @@ function readForm() {
   return {
     when, date: $("date").value, time: $("time").value, dateTime,
     modes: checkedModes(), wheelchair: $("wheelchair").checked,
+    kombi: [...document.querySelectorAll("input[name=kombi]:checked")].map(i => i.value),
     maxtr: $("maxtr").value, slack: $("slack").value,
   };
 }
@@ -368,6 +372,7 @@ async function run({ scroll = false } = {}) {
   if (!state.trips.length) $("list").innerHTML = `<p class="loading">Söker resor …</p>`;
   else $("list").style.opacity = ".5";
   syncUrl();
+  const extra = startExtras();
   try {
     const d = (await gql(QUERY, variables(state))).planConnection;
     state.page = d.pageInfo;
@@ -375,6 +380,7 @@ async function run({ scroll = false } = {}) {
     $("list").style.opacity = "";
     state.errors = d.routingErrors;
     render();
+    applyExtras(extra);
     if (scroll) $("results").scrollIntoView({ behavior: "smooth", block: "start" });
   } catch (x) {
     state.trips = []; $("list").style.opacity = ""; drawTrips();
@@ -494,11 +500,13 @@ async function runRoutes({ scroll }) {
   $("results").hidden = false; $("ws").classList.add("har-resultat"); big.invalidateSize({ pan: false });
   if (!state.trips.length) $("list").innerHTML = `<p class="loading">Söker resor …</p>`; else $("list").style.opacity = ".5";
   syncUrl();
+  const extra = startExtras();
   try {
     const b = await routesBatch(state.f.dateTime);
     state.trips = b.trips; state.errors = b.errors; state.page = null;
     $("list").style.opacity = "";
     render();
+    applyExtras(extra);
     if (scroll) $("results").scrollIntoView({ behavior: "smooth", block: "start" });
   } catch (x) {
     state.trips = []; $("list").style.opacity = ""; drawTrips();
@@ -555,6 +563,7 @@ function tripHtml(t, key) {
   const transit = t.legs.filter(l => l.transitLeg);
   const fromName = transit[0]?.from.name || first.from.name, toName = transit.at(-1)?.to.name || last.to.name;
   const legsRow = t.legs.map(l => l.transitLeg ? badge(l)
+      : STREET[l.mode] ? `<span class="walk street" title="${STREET[l.mode].verb} ${distText(l.distance)}">${STREET[l.mode].icon}</span>`
       : mins(l.duration) >= 2 || t.legs.length === 1 ? `<span class="walk" title="Gå ${distText(l.distance)}">${WALK_SVG}</span>` : "")
     .filter(Boolean).join(`<span class="sep" aria-hidden="true">›</span>`);
   const msgs = t.legs.flatMap(legMessages);
@@ -566,6 +575,7 @@ function tripHtml(t, key) {
     <button type="button" class="head" aria-expanded="false">
       <span>
         <span class="times">${timeHtml(first.start)}<span class="arrow" aria-hidden="true">→</span>${timeHtml(last.end)}</span>
+        ${t._kombi ? `<span class="kombitag">${STREET[t._kombi].tag}</span>` : ""}
         <span class="route" style="display:block">${esc(fromName)} → ${esc(toName)}</span>
         <span class="legs">${legsRow}${flag ? `<span class="alertflag ${flag[0]}" title="${flag[1]}">${MSG_ICON[flag[0]] || INFO_SVG}<span class="sr">${flag[1]}</span></span>` : ""}</span>
         ${(t.systemNotices || []).map(n => `<span class="notice" title="${esc(n.text || "")}">Bortfiltrerad: ${esc(n.tag)}</span>`).join("")}
@@ -655,11 +665,12 @@ function timelineHtml(t) {
       </li>`);
     } else {
       const firstLeg = i === 0;
-      items.push(`<li class="leg walking${firstLeg ? "" : " nodot"}">
+      items.push(`<li class="leg walking${firstLeg ? "" : " nodot"}${STREET[l.mode] ? " street" : ""}">
         <span class="t">${firstLeg ? timeHtml(l.start, { block: true }) : ""}</span><span class="bar"></span>
         <div class="body">
           ${firstLeg ? `<div class="stopname"><span>${esc(l.from.name)}</span></div>` : ""}
-          <div class="walkdesc"><span class="walk">${WALK_SVG}</span> Gå ${distText(l.distance)}, ca ${mins(l.duration)} min</div>
+          <div class="walkdesc">${STREET[l.mode] ? `<span class="walk street">${STREET[l.mode].icon}</span> ${STREET[l.mode].verb} ${distText(l.distance)}, ca ${mins(l.duration)} min${l.to.vehicleParking ? ` till ${esc(parkName(l.to))}` : ""}`
+            : `<span class="walk">${WALK_SVG}</span> Gå ${distText(l.distance)}, ca ${mins(l.duration)} min${l.from.vehicleParking ? ` från ${esc(parkName(l.from))}` : ""}`}</div>
           ${featHtml(l)}
           ${l.navet?.uppgang ? `<ul class="feat"><li class="entrance"><span aria-hidden="true">${FEAT_ICON.entrance}</span><span>${esc(l.navet.uppgang)}</span></li></ul>` : ""}
         </div>
@@ -670,9 +681,10 @@ function timelineHtml(t) {
       </li>`);
     }
   });
-  const walked = t.legs.filter(l => !l.transitLeg).reduce((s, l) => s + l.distance, 0);
+  const walked = t.legs.filter(l => l.mode === "WALK").reduce((s, l) => s + l.distance, 0);
+  const streetKm = Object.keys(STREET).map(m => [m, t.legs.filter(l => l.mode === m).reduce((s, l) => s + l.distance, 0)]).filter(x => x[1]);
   return `<ol class="tl">${items.join("")}</ol>
-    <p class="summary">${durText(t.duration)} · ${t.numberOfTransfers === 0 ? "inga byten" : `${t.numberOfTransfers} ${t.numberOfTransfers === 1 ? "byte" : "byten"}`} · ${distText(walked)} gång</p>`;
+    <p class="summary">${durText(t.duration)} · ${t.numberOfTransfers === 0 ? "inga byten" : `${t.numberOfTransfers} ${t.numberOfTransfers === 1 ? "byte" : "byten"}`} · ${distText(walked)} gång${streetKm.map(([m, d]) => ` · ${distText(d)} ${m === "CAR" ? "bil" : "cykel"}`).join("")}</p>`;
 }
 
 // ---------- karta ----------
@@ -689,6 +701,97 @@ function decode(str) {   // Google encoded polyline, precision 5
   }
   return pts;
 }
+// ---------- jämförelse (bil, cykel, gång) och kombinerade resor (bil/cykel till parkering + kollektivt) ----------
+const svg = d => `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const CAR_SVG = svg("M5 16h14v-4l-2-5H7l-2 5zM5 12h14M7.5 16v2M16.5 16v2M8 14h.01M16 14h.01");
+const BIKE_SVG = svg("M6 17a3 3 0 1 0 0-.01M18 17a3 3 0 1 0 0-.01M6 17l4-7h5l3 7M10 10 8 6H6M15 10l-2 7");
+const BUS_SVG = svg("M6 4h12a1 1 0 0 1 1 1v11H5V5a1 1 0 0 1 1-1zM5 11h14M8 19v-3M16 19v-3M8 14h.01M16 14h.01");
+const STREET = {
+  CAR: { verb: "Kör bil", icon: CAR_SVG, tag: "Bil + kollektivt", access: "CAR_PARKING", name: "Bil" },
+  BICYCLE: { verb: "Cykla", icon: BIKE_SVG, tag: "Cykel + kollektivt", access: "BICYCLE_PARKING", name: "Cykel" },
+};
+const parkName = p => (p.vehicleParking?.name && !/^P\+R$/i.test(p.vehicleParking.name) ? p.vehicleParking.name : p.name.replace(/ \(#\d+\)$/, "")) || "parkeringen";
+const DIRECT_Q = `query D($from: PlanLabeledLocationInput!, $to: PlanLabeledLocationInput!, $dateTime: PlanDateTimeInput) {
+  ${["CAR", "BICYCLE", "WALK"].map(m => `${m}: planConnection(origin: $from, destination: $to, dateTime: $dateTime, first: 1,
+    modes: { directOnly: true, direct: [${m}] }) { edges { node { duration legs { distance legGeometry { points } } } } }`).join("\n  ")}
+}`;
+let searchNo = 0;
+function startExtras() {
+  const no = ++searchNo;
+  const base = variables(state);
+  $("jamfor").hidden = false;
+  $("jamfor").innerHTML = `<p class="loading">Jämför med bil, cykel och gång …</p>`;
+  directShown = null; directLayer.clearLayers();
+  const direct = gql(DIRECT_Q, { from: base.from, to: base.to, dateTime: base.dateTime }).catch(() => null);
+  const combos = Promise.all((state.f.kombi || []).map(m => {
+    const v = { ...base, first: 4 };
+    delete v.after; delete v.before; delete v.last;
+    v.modes = { ...(v.modes || {}), transit: { ...(v.modes?.transit || {}), access: [STREET[m].access] } };
+    return gql(QUERY, v).then(d => d.planConnection.edges.map(e => ({ ...e.node, _kombi: m }))).catch(() => []);
+  }));
+  return { no, direct, combos };
+}
+/** Rimliga kombinerade resor: bil/cykel är bara en del av resan och resan blir inte mycket sämre än den bästa kollektiva. */
+function reasonable(cands, transit) {
+  const best = transit.length ? Math.min(...transit.map(t => t.duration)) : Infinity;
+  const firstArr = transit.length ? Math.min(...transit.map(t => ms(realTime(t.legs.at(-1).end)))) : Infinity;
+  const ok = cands.filter(t => {
+    const acc = t.legs.find(l => l.mode === t._kombi);
+    const ride = t.legs.filter(l => l.transitLeg).reduce((s, l) => s + l.duration, 0);
+    if (!acc || !ride) return false;                        // ingen bil/cykel, eller ingen kollektivtrafik
+    if (acc.duration > .6 * t.duration) return false;        // nästan hela vägen med bil/cykel
+    return t.duration <= best * 1.15 + 300 || ms(realTime(t.legs.at(-1).end)) <= firstArr + 300;
+  });
+  const by = {};
+  for (const t of ok.sort((a, b) => a.duration - b.duration)) (by[t._kombi] ||= []).length < 2 && by[t._kombi].push(t);
+  return Object.values(by).flat();
+}
+async function applyExtras(x) {
+  const [d, c] = await Promise.all([x.direct, x.combos]);
+  if (x.no !== searchNo) return;                            // en nyare sökning har startat
+  state.direct = d;
+  const transit = state.trips.filter(t => !t._kombi);
+  const add = reasonable(c.flat(), transit).filter(t => !state.trips.some(o => tripKey(o) === tripKey(t)));
+  if (add.length) { state.trips = [...transit, ...add]; render(); }
+  state.kombiInfo = (state.f.kombi || []).map(m => ({ m, n: add.filter(t => t._kombi === m).length, tried: c.flat().some(t => t._kombi === m) }));
+  renderJamfor();
+}
+function renderJamfor() {
+  const d = state.direct, transit = state.trips.filter(t => !t._kombi && t.legs.some(l => l.transitLeg));
+  const fast = transit.length ? Math.min(...transit.map(t => t.duration)) : null;
+  const node = m => d?.[m]?.edges?.[0]?.node;
+  const tile = (key, icon, name, dur, dist, extra = "") => `<button type="button" class="jf" data-m="${key}" ${key === "T" || !dur ? "disabled" : `aria-pressed="${directShown === key}"`}>
+      <span class="jf-ic">${icon}</span><span class="jf-n">${name}</span>
+      <span class="jf-t">${dur ? durText(dur) : "–"}</span>${dist ? `<span class="jf-d">${distText(dist)}</span>` : ""}${extra}</button>`;
+  const dist = m => node(m)?.legs.reduce((s, l) => s + l.distance, 0);
+  const notes = (state.kombiInfo || []).filter(k => !k.n).map(k => `${STREET[k.m].tag}: ${k.tried ? "inga rimliga resor för den här sökningen" : "inga resor hittades"}.`);
+  $("jamfor").hidden = false;
+  $("jamfor").innerHTML = `<h2 class="sr">Jämför färdsätt</h2>
+    <div class="jf-rad">
+      ${tile("T", BUS_SVG, "Kollektivt", fast, null, fast ? `<span class="jf-d">snabbaste</span>` : "")}
+      ${tile("CAR", CAR_SVG, "Bil", node("CAR")?.duration, dist("CAR"))}
+      ${tile("BICYCLE", BIKE_SVG, "Cykel", node("BICYCLE")?.duration, dist("BICYCLE"))}
+      ${tile("WALK", WALK_SVG, "Gång", node("WALK")?.duration, dist("WALK"), node("WALK") ? "" : `<span class="jf-d">för långt</span>`)}
+    </div>
+    <p class="jf-note">Bil utan köer och parkering. Tryck på ett färdsätt för att se vägen på kartan.${notes.length ? ` ${esc(notes.join(" "))}` : ""}</p>`;
+  for (const b of $("jamfor").querySelectorAll(".jf:not([disabled])")) b.addEventListener("click", () => showDirect(b.dataset.m));
+}
+const directLayer = L.layerGroup().addTo(big);
+let directShown = null;
+function showDirect(m) {
+  directLayer.clearLayers();
+  directShown = directShown === m ? null : m;
+  for (const b of $("jamfor").querySelectorAll(".jf[aria-pressed]")) b.setAttribute("aria-pressed", String(b.dataset.m === directShown));
+  if (!directShown) return;
+  const n = state.direct?.[m]?.edges?.[0]?.node;
+  const pts = (n?.legs || []).flatMap(l => l.legGeometry?.points ? decode(l.legGeometry.points) : []);
+  if (!pts.length) return;
+  const c = UI.farg("var(--text)");
+  L.polyline(pts, { color: UI.farg("var(--page)"), weight: 9, opacity: .9, interactive: false }).addTo(directLayer);
+  L.polyline(pts, { color: c, weight: 5, dashArray: m === "WALK" ? "2 8" : m === "BICYCLE" ? "10 6" : null, lineCap: "round", interactive: false }).addTo(directLayer);
+  big.fitBounds(L.latLngBounds(pts), { padding: [40, 40] });
+}
+
 // ---------- realtid: fordonens positioner för resförslagens sträckor ----------
 // OTP läser VehiclePositions från navet (en hämtning delas av alla), så här frågar vi bara OTP per linjemönster.
 const LIVE_MS = 30_000;
@@ -851,6 +954,7 @@ function route() {
   $("tab-mina").setAttribute("aria-selected", String(mode !== "sok")); $("tab-mina").tabIndex = mode !== "sok" ? 0 : -1;
   $("mine").hidden = mode === "sok";
   pinLayer[mode === "sok" ? "addTo" : "remove"](big);
+  directLayer[mode === "sok" ? "addTo" : "remove"](big);
   if (mode !== "folj" && gps.on) toggleGps();
   big.closePopup();
   if (mode === "mina") renderMine();
@@ -969,7 +1073,7 @@ function nextAction(t, p) {
       step = `Om ${distText(ahead.a - p.g.along)}: ${DIR[st.relativeDirection] || "Fortsätt"}${street}`;
     }
   }
-  const h = p.i === legs.length - 1 ? `Gå till ${l.to.name}` : `Gå till ${l.to.name}${nt ? "" : ""}`;
+  const h = `${STREET[l.mode]?.verb || "Gå"} till ${l.to.vehicleParking ? parkName(l.to) : l.to.name}`;
   const d = [`${distText(rest)} kvar`, nt ? `${lineInfo(nt).name} ${lineInfo(nt).n} går ${hhmm(realTime(nt.start))} (${inText(ms(realTime(nt.start)))})` : `ankomst ${hhmm(realTime(l.end))}`].join(" · ");
   return { h, d, step };
 }
@@ -992,8 +1096,8 @@ function renderFollow() {
       <span class="t">${timeHtml(l.start, { block: true })}</span>
       <span class="pbar" aria-hidden="true">${state === "nu" && !p.waiting ? `<span class="nupunkt"></span>` : ""}</span>
       <div class="pbody">
-        <div class="pname">${esc(l.from.name)}${l.transitLeg ? badge(l) : ""}</div>
-        <div class="pdesc">${l.transitLeg ? `${esc(li.name)} ${esc(li.n)} mot ${esc(l.headsign || l.to.name)}` : `<span class="walk">${WALK_SVG}</span> Gå ${distText(l.distance)}, ca ${mins(l.duration)} min`}
+        <div class="pname">${esc(l.from.vehicleParking ? parkName(l.from) : l.from.name)}${l.transitLeg ? badge(l) : ""}</div>
+        <div class="pdesc">${l.transitLeg ? `${esc(li.name)} ${esc(li.n)} mot ${esc(l.headsign || l.to.name)}` : `<span class="walk">${STREET[l.mode]?.icon || WALK_SVG}</span> ${STREET[l.mode]?.verb || "Gå"} ${distText(l.distance)}, ca ${mins(l.duration)} min`}
           ${state === "klar" ? `<span class="sr"> (avklarad)</span>` : state === "nu" ? `<span class="sr"> (pågår nu)</span>` : ""}</div>
         ${l.transitLeg ? `<p class="live" data-vleg="${esc(legId(l))}" aria-live="off" hidden></p>` : ""}
         ${stops.length ? `<details class="stops"${state === "nu" ? " open" : ""}><summary>${plural(stops.length, "hållplats", "hållplatser")} på vägen</summary><ol>${
@@ -1130,6 +1234,7 @@ function syncUrl() {
   if (f.when !== "now") { p.set("when", f.when); p.set("date", f.date); p.set("time", f.time); }
   if (f.modes.length < ALL_MODES.length) p.set("modes", f.modes.join(","));
   if (f.wheelchair) p.set("stegfritt", "1");
+  if (f.kombi.length) p.set("kombi", f.kombi.join(","));
   if (f.maxtr !== "") p.set("byten", f.maxtr);
   if (f.slack) p.set("bytestid", f.slack);
   W.toParams(p);
@@ -1148,6 +1253,7 @@ function syncUrl() {
   }
   if (p.get("modes")) { const m = p.get("modes").split(","); for (const i of document.querySelectorAll("input[name=mode]")) i.checked = m.includes(i.value); }
   $("wheelchair").checked = p.get("stegfritt") === "1";
+  for (const i of document.querySelectorAll("input[name=kombi]")) i.checked = (p.get("kombi") || "").split(",").includes(i.value);
   if (p.get("byten")) $("maxtr").value = p.get("byten");
   if (p.get("bytestid")) $("slack").value = p.get("bytestid");
   if (["modes", "stegfritt", "byten", "bytestid", "via"].some(k => p.get(k))) $("filters-toggle").click();
