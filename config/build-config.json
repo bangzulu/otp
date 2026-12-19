@@ -42,5 +42,7 @@
   "boardingLocationTags": [
     "ref",
     "gtfs:stop_id"
-  ]
+  ],
+  "staticParkAndRide": true,
+  "staticBikeParkAndRide": true
 }
