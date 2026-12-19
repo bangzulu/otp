@@ -2,7 +2,7 @@
 # Hämtar SL:s GTFS och klipper ut OSM för Stockholms län.
 # GTFS kommer från navets datarelease (bangzulu/navet, hämtas från Trafiklab en gång per natt), så ingen nyckel behövs.
 # Vill du hämta direkt från Trafiklab: GTFS_URL="https://opendata.samtrafiken.se/gtfs/sl/sl.zip?key=…"
-# Resultat: work/sl-gtfs.zip och work/stockholm.osm.pbf
+# Resultat: work/sl-gtfs.zip, work/ul-gtfs.zip och work/stockholm.osm.pbf
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -30,7 +30,19 @@ missing = {"stops.txt", "stop_times.txt", "trips.txt", "routes.txt"} - names
 if missing or z.testzip():
     sys.exit(f"Trasig GTFS, saknar {missing}")
 PY
+  # Cykel ombord enligt SL:s regler (bikes_allowed per tur), se scripts/cykel_gtfs.py
+  python3 scripts/cykel_gtfs.py "$gtfs.tmp" "$gtfs.cykel" && mv "$gtfs.cykel" "$gtfs.tmp" \
+    || echo "::warning::cykel_gtfs misslyckades – ingen cykel ombord i grafen"
   mv "$gtfs.tmp" "$gtfs"
+fi
+
+# --- UL (Uppsala län): resor till Uppsala, Knivsta och Arlanda. Navet hämtar den en gång per vecka. ---
+UL_URL="${UL_URL:-https://github.com/bangzulu/navet/releases/latest/download/ul-gtfs.zip}"
+if curl -fsSL --retry 3 -o work/ul-gtfs.zip.tmp "$UL_URL" && python3 -c "import zipfile,sys; zipfile.ZipFile(sys.argv[1]).testzip()" work/ul-gtfs.zip.tmp; then
+  mv work/ul-gtfs.zip.tmp work/ul-gtfs.zip
+else
+  rm -f work/ul-gtfs.zip.tmp
+  [[ -f work/ul-gtfs.zip ]] || echo "::warning::UL:s GTFS saknas – grafen byggs utan UL"
 fi
 
 # --- OSM ---

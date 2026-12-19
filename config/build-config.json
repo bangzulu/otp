@@ -6,6 +6,11 @@
       "type": "gtfs",
       "feedId": "sl",
       "source": "sl-gtfs.zip"
+    },
+    {
+      "type": "gtfs",
+      "feedId": "ul",
+      "source": "ul-gtfs.zip"
     }
   ],
   "osm": [
