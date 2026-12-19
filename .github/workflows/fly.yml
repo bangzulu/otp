@@ -71,12 +71,15 @@ jobs:
       - name: Resesöket
         env:
           CARTO_KEY: ${{ secrets.CARTO || secrets.CARTO_KEY }}
+          VAPID: ${{ secrets.VAPID }}
           VIDAREKOPPLA: "true"
         run: |
           appar="resesok"; [ "$VIDAREKOPPLA" = "true" ] || appar="resesok sl-resesok"
           for a in $appar; do
             # Valfri kartnyckel (CARTO Dark Matter/Positron). Utan den färgas OSM-bilder i CSS.
             if [ -n "$CARTO_KEY" ]; then flyctl secrets set CARTO_KEY="$CARTO_KEY" -a $a --stage; fi
+            # Nyckel för aviseringar (Web Push/VAPID). Utan den skapas en tillfällig vid varje start.
+            if [ -n "$VAPID" ]; then flyctl secrets set VAPID="$VAPID" -a $a --stage; fi
             flyctl deploy . --config deploy/fly/resesok.fly.toml --dockerfile docker/resesok.Dockerfile --app $a --remote-only --ha=false
             flyctl ips list -a $a --json | grep -q '"v4"\|shared_v4' || flyctl ips allocate-v4 --shared -a $a
             flyctl ips list -a $a --json | grep -q '"v6"' || flyctl ips allocate-v6 -a $a

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Serverar resesöket (web/) och skickar /otp/… vidare till OpenTripPlanner, så att
-sidan och OTP får samma ursprung (ingen CORS). Bara standardbiblioteket.
+sidan och OTP får samma ursprung (ingen CORS). Bara standardbiblioteket (aviseringar i tjanster.py
+kräver dessutom cryptography).
 
     python3 web/serve.py            # http://localhost:8000, OTP på http://localhost:8080
     OTP_URL=http://nas:8080 WEB_PORT=8000 PLACES_URL=https://navet-api.fly.dev python3 web/serve.py
@@ -14,10 +15,12 @@ import threading
 import time
 from datetime import datetime
 import urllib.error
+import urllib.parse
 import urllib.request
 from functools import partial
 
 from byte import Laddare, annotera
+import tjanster
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 OTP_URL = os.environ.get("OTP_URL", "http://localhost:8080").rstrip("/")
@@ -221,15 +224,65 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self.wfile.write(body)
         elif self.path.startswith("/otp/"):
             self.proxy()
+        elif self.path.startswith("/api/vader"):
+            self.svara(*tjanster.vader(urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)))
+        elif self.path == "/api/push/nyckel":
+            k = tjanster.vapid_public()
+            self.svara(200 if k else 503, {"nyckel": k})
+        elif self.path.startswith("/api/dela/"):
+            self.svara(*tjanster.dela_hamta(self.path[10:].split("?")[0]))
         else:
             super().do_GET()
+
+    def svara(self, status, data):
+        body = json.dumps(data, ensure_ascii=False).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def json_in(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        if n > 300_000:
+            return None
+        try:
+            return json.loads(self.rfile.read(n) or b"{}")
+        except ValueError:
+            return None
+
+    def api(self):
+        """POST/PUT/DELETE mot /api/push och /api/dela. Returnerar False om sökvägen inte är en sådan."""
+        p = self.path.split("?")[0]
+        rutter = {("POST", "/api/push/bevaka"): tjanster.bevaka, ("POST", "/api/push/sluta"): tjanster.avbevaka,
+                  ("POST", "/api/push/testa"): tjanster.testa, ("POST", "/api/dela"): tjanster.dela_skapa}
+        f = rutter.get((self.command, p))
+        if not f and not (self.command in ("PUT", "POST") and p.startswith("/api/dela/")):
+            return False
+        body = self.json_in()
+        if body is None:
+            self.svara(400, {"fel": "ogiltig JSON"})
+        elif f:
+            if p.startswith("/api/push/") and not tjanster.vapid_public():
+                self.svara(503, {"fel": "aviseringar finns inte på den här servern"})
+            else:
+                self.svara(*f(body))
+        else:
+            self.svara(*tjanster.dela_uppdatera(p[10:], body))
+        return True
+
+    def do_PUT(self):
+        self.test_prefix()
+        _senast["anrop"] = time.time()
+        if not self.api():
+            self.send_error(405)
 
     def do_POST(self):
         self.test_prefix()
         _senast["anrop"] = time.time()
         if self.path.startswith("/otp/"):
             self.proxy()
-        else:
+        elif not self.api():
             self.send_error(405)
 
     def proxy(self):
@@ -270,6 +323,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 if __name__ == "__main__":
     srv = http.server.ThreadingHTTPServer((HOST, PORT), partial(Handler, directory=ROOT))
     threading.Thread(target=_vakt, daemon=True).start()
+    tjanster.starta(OTP_URL, lambda: _senast.update(anrop=time.time()))
     print(f"Resesök: http://localhost:{PORT}  (OTP: {OTP_URL}, platsuppslag: {PLACES_URL})")
     try:
         srv.serve_forever()
