@@ -11,6 +11,8 @@ on:
     paths:
       - "config/**"
       - "docker/**"
+      - "!docker/resesok.Dockerfile"        # resesöket och vidarekopplingen deployas av fly.yml
+      - "!docker/vidarekoppling.Dockerfile"
       - "scripts/**"
       - "Makefile"
       - ".github/workflows/build-graph.yml"
