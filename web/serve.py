@@ -167,6 +167,8 @@ TEST_DIR = os.path.join(ROOT, "karta")
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
+    extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map, ".webmanifest": "application/manifest+json"}
+
     def test_prefix(self):
         if not os.path.isdir(TEST_DIR):
             return False

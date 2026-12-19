@@ -15,6 +15,10 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+TZ = ZoneInfo("Europe/Stockholm")   # Fly kör i UTC
 
 try:
     from cryptography.hazmat.primitives import hashes, serialization
@@ -109,7 +113,7 @@ def skicka(sub, data, ttl=600):
 # Klienten skickar resans ben (id, tider, pattern, hållplatsindex). Varje halvminut läses realtid och
 # fordonspositioner ur OTP, och en avisering skickas en gång per händelse.
 
-_bevak = {}          # endpoint -> {"sub", "resa", "skickat": set, "slut"}
+_bevak = {}          # "endpoint|resans id" -> {"sub", "resa", "skickat": set, "slut"}
 _lock = threading.Lock()
 _stops = {}          # pattern-kod -> [(lat, lon)]
 OTP = {"url": ""}
@@ -148,7 +152,7 @@ def _pos_on(stops, p):
 
 
 def _hhmm(ms):
-    return time.strftime("%H:%M", time.localtime(ms / 1000))
+    return datetime.fromtimestamp(ms / 1000, TZ).strftime("%H:%M")
 
 
 def _namn(leg):
@@ -220,7 +224,6 @@ def _kontrollera(w, now):
             need = "" if l["pattern"] in _stops else "stops{ lat lon }"
             parts.append(f"p{i}: pattern(id:{_q(l['pattern'])}){{ {need} vehiclePositions{{ lat lon lastUpdate trip{{ gtfsId }} }} }}")
     d = _otp("{ " + " ".join(parts) + " }")
-    from datetime import datetime
 
     def ms(t):
         try:
@@ -268,31 +271,39 @@ def _vakt(hall_vaken):
                     w["skickat"].add(key)
                     st = skicka(w["sub"], {"title": rubrik, "body": text, "tag": f"{w['resa'].get('id', '')}-{key}",
                                            "url": w["resa"].get("url", "")})
-                    if st in (404, 410):
+                    if st in (404, 410):        # prenumerationen finns inte längre: ta bort alla dess resor
                         with _lock:
-                            _bevak.pop(ep, None)
+                            for k in [k for k in _bevak if k.startswith(w["sub"]["endpoint"] + "|")]:
+                                _bevak.pop(k, None)
                         break
             except Exception as e:  # noqa: BLE001
                 print(f"Bevakning: {e}", flush=True)
+
+
+def _nyckel(sub, resa_id):
+    return f"{sub.get('endpoint', '')}|{resa_id or ''}"
 
 
 def bevaka(body):
     sub, resa = body.get("sub") or {}, body.get("resa") or {}
     if not sub.get("endpoint") or not (sub.get("keys") or {}).get("p256dh") or not resa.get("legs"):
         return 400, {"fel": "sub och resa krävs"}
-    slut = max(l["end"] for l in resa["legs"]) + 15 * 60000
+    try:
+        slut = max(int(l["end"]) for l in resa["legs"]) + 15 * 60000
+    except (KeyError, TypeError, ValueError):
+        return 400, {"fel": "resans ben saknar tider"}
+    k = _nyckel(sub, resa.get("id"))
     with _lock:
-        gammal = _bevak.get(sub["endpoint"])
-        skickat = gammal["skickat"] if gammal and gammal["resa"].get("id") == resa.get("id") else set()
+        gammal = _bevak.get(k)
         if len(_bevak) > 500 and not gammal:
             return 503, {"fel": "för många bevakningar"}
-        _bevak[sub["endpoint"]] = {"sub": sub, "resa": resa, "skickat": skickat, "slut": slut}
+        _bevak[k] = {"sub": sub, "resa": resa, "skickat": gammal["skickat"] if gammal else set(), "slut": slut}
     return 200, {"ok": True, "till": slut}
 
 
 def avbevaka(body):
     with _lock:
-        _bevak.pop((body.get("sub") or {}).get("endpoint") or body.get("endpoint") or "", None)
+        _bevak.pop(_nyckel(body.get("sub") or {}, body.get("id")), None)
     return 200, {"ok": True}
 
 
