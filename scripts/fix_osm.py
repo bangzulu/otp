@@ -24,6 +24,12 @@
 
 5. Skrivfel i level, t.ex. "-.2" i stället för "-2" (Skanstull). OTP läser det som −0,2 och hissen kopplas inte.
 
+6. Infartsparkeringar. Bara ett trettiotal parkeringar i länet är taggade park_ride i OSM (Kungsängen, Bro och
+   många andra pendeltågsstationer saknas), och OTP använder bara sådana för bil + kollektivt. Allmänna
+   parkeringar (amenity=parking, inte privata eller kundparkering, inte gatuparkering) inom 400 m från en
+   spårstation (tunnelbana, pendeltåg, lokalbana) får park_ride=yes, och namnet "Infartsparkering <station>"
+   om de saknar namn. Kräver navets stops.json.
+
     python3 scripts/fix_osm.py in.osm.pbf out.osm.pbf [stops.json]
 """
 import json
@@ -34,6 +40,9 @@ import sys
 import osmium
 
 OKAND_RIKTNING = {"reversible", "yes", "escalator"}
+PR_AVSTAND_M = 400      # parkering så här nära en spårstation blir infartsparkering
+PR_EJ_ACCESS = {"private", "customers", "no", "permit", "delivery", "residents", "employees", "destination"}
+PR_EJ_TYP = {"street_side", "lane", "on_kerb", "half_on_kerb", "carports", "garage_boxes", "layby", "sheds"}
 PAR_AVSTAND_M = 12      # mittpunkter närmare än så räknas som samma rulltrappsgrupp
 
 
@@ -72,9 +81,32 @@ class Insamling(osmium.SimpleHandler):
         self.hissnoder = set()
         self.rulltrappor = {}   # way-id -> (mittpunkt, conveying, nivå)
         self.perronger = {}     # way-id -> (punkter, refs, har_gtfs)
+        self.parkeringar = {}   # ("n"/"w", id) -> mittpunkt, allmänna bilparkeringar utan park_ride
+
+    def _parkering(self, typ, oid, tags, pts):
+        if tags.get("amenity") != "parking" or tags.get("park_ride") or "park_and_ride" in (tags.get("parking") or ""):
+            return
+        if tags.get("access") in PR_EJ_ACCESS or tags.get("parking") in PR_EJ_TYP:
+            return
+        try:
+            if int(tags.get("capacity", "99")) < 10:
+                return
+        except ValueError:
+            pass
+        if pts:
+            self.parkeringar[(typ, oid)] = (sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts))
+
+    def node(self, n):
+        if n.tags.get("amenity") == "parking":
+            self._parkering("n", n.id, n.tags, [(n.location.lat, n.location.lon)])
 
     def way(self, w):
         hw = w.tags.get("highway")
+        if w.tags.get("amenity") == "parking":
+            try:
+                self._parkering("w", w.id, w.tags, [(n.lat, n.lon) for n in w.nodes])
+            except osmium.InvalidLocationError:
+                pass
         if hw == "elevator" and len(w.nodes) >= 2 and w.nodes[0].ref != w.nodes[-1].ref:
             self.hissnoder.update(n.ref for n in w.nodes)
         if w.tags.get("railway") == "platform" or (w.tags.get("public_transport") == "platform" and
@@ -155,11 +187,44 @@ def koppla_lagen(perronger, stops_json, redan):
     return ut
 
 
+def infartsparkeringar(parkeringar, stops_json):
+    """Allmänna parkeringar nära spårstationer → {("n"/"w", id): stationsnamn}."""
+    with open(stops_json, encoding="utf-8") as f:
+        lagen = json.load(f)["lagen"]
+    grid = {}
+    for l in lagen:
+        if any(x.split(":")[0] in ("metro", "train", "tram") for x in l["linjer"]):
+            grid.setdefault((round(l["lat"], 2), round(l["lon"], 2)), []).append(l)
+    ut = {}
+    for k, p in parkeringar.items():
+        bast = None
+        for dy in (-0.01, 0, 0.01):
+            for dx in (-0.01, 0, 0.01):
+                for l in grid.get((round(p[0] + dy, 2), round(p[1] + dx, 2)), []):
+                    d = avstand(p, (l["lat"], l["lon"]))
+                    if d <= PR_AVSTAND_M and (not bast or d < bast[0]):
+                        bast = (d, l["namn"])
+        if bast:
+            ut[k] = bast[1]
+    return ut
+
+
 class Fix(osmium.SimpleHandler):
-    def __init__(self, writer, hissnoder, ensamma, extra_gtfs=None):
+    def __init__(self, writer, hissnoder, ensamma, extra_gtfs=None, pr=None):
         super().__init__()
-        self.w, self.hissnoder, self.ensamma, self.extra = writer, hissnoder, ensamma, extra_gtfs or {}
-        self.hissar, self.perronger, self.trappor, self.lagen, self.nivafel = [], 0, [], 0, 0
+        self.w, self.hissnoder, self.ensamma, self.extra, self.pr = writer, hissnoder, ensamma, extra_gtfs or {}, pr or {}
+        self.hissar, self.perronger, self.trappor, self.lagen, self.nivafel, self.infart = [], 0, [], 0, 0, 0
+
+    def _infart(self, typ, o, tags):
+        stn = self.pr.get((typ, o.id))
+        if not stn:
+            return tags
+        tags = tags or (dict(o.tags) if isinstance(o.tags, dict) else {t.k: t.v for t in o.tags})
+        tags["park_ride"] = "yes"
+        tags.setdefault("name", f"Infartsparkering {stn}")
+        tags["note:navet"] = f"infartsparkering, nära {stn}"
+        self.infart += 1
+        return tags
 
     def _med_gtfs(self, o):
         ids = gtfs_ids(o.tags)
@@ -175,7 +240,7 @@ class Fix(osmium.SimpleHandler):
             self.w.add_node(n.replace(tags={t.k: t.v for t in n.tags if t.k != "highway"}))
             self.hissar.append(n.id)
             return
-        tags = self._med_gtfs(n)
+        tags = self._infart("n", n, self._med_gtfs(n))
         self.w.add_node(n.replace(tags=tags) if tags else n)
 
     def way(self, w):
@@ -198,6 +263,7 @@ class Fix(osmium.SimpleHandler):
             befintliga = [x for x in tags.get("gtfs:stop_id", "").split(";") if x]
             tags["gtfs:stop_id"] = ";".join(befintliga + [x for x in self.extra[w.id] if x not in befintliga])
             self.lagen += len(self.extra[w.id])
+        tags = self._infart("w", w, tags)
         self.w.add_way(w.replace(tags=tags) if tags else w)
 
     def relation(self, r):
@@ -222,14 +288,15 @@ def main(src, dst, stops_json=None):
     ins = Insamling()
     ins.apply_file(src, locations=True)
     ensamma = ensamma_rulltrappor(ins.rulltrappor)
-    extra = {}
+    extra, pr = {}, {}
     if stops_json:
+        pr = infartsparkeringar(ins.parkeringar, stops_json)
         nx = Netex()
         nx.apply_file(src)
         extra = koppla_lagen(ins.perronger, stops_json, nx.ids)
     writer = osmium.SimpleWriter(dst, overwrite=True)
     try:
-        fix = Fix(writer, ins.hissnoder, ensamma, extra)
+        fix = Fix(writer, ins.hissnoder, ensamma, extra, pr)
         fix.apply_file(src)
     finally:
         writer.close()
@@ -237,7 +304,7 @@ def main(src, dst, stops_json=None):
     print(f"fix_osm: {len(fix.hissar)} hisspunkter på hisslinjer rättade; "
           f"{fix.perronger} perronger kopplade till GTFS-id (gtfs:stop_id) via netex, {fix.lagen} spårlägen till på närhet/spårnummer; "
           f"{len(fix.trappor)} av {okanda} rulltrappor med okänd riktning är ensamma och räknas inte som stegfria; "
-          f"{fix.nivafel} skrivfel i level rättade")
+          f"{fix.nivafel} skrivfel i level rättade; {fix.infart} parkeringar nära spårstationer blev infartsparkeringar")
 
 
 if __name__ == "__main__":
