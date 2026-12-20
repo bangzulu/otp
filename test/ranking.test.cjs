@@ -25,3 +25,24 @@ test("samma väg med olika linjer räknas som en väg", () => {
   assert.equal(Ranking.routeSig(a), Ranking.routeSig(b));
   assert.deepEqual(R.mix([a, b]).map(kort), ["08:20–08:40 17", "08:24–08:44 18"]);
 });
+
+// Punkt 1: en resa med färre byten ska inte försvinna bara för att bytet är buss–spår
+test("bästa resan med minst antal byten tas alltid med inom routeSlackMaxMinutes", () => {
+  // tre vägar med två byten (spår–spår, billiga byten) och en med ett byte pendeltåg → buss (dyrt byte)
+  const tva = (s, a, b, c) => resa(["RAIL", "43", "Barkarby", "Stockholm City", s, a], ["SUBWAY", "14", "T-Centralen", "Tekniska högskolan", a, b],
+    ["TRAM", "28", "Stockholms östra", "Täby centrum", b, c]);
+  const kand = [tva("08:20", "08:45", "09:00", "09:20"),
+    resa(["RAIL", "43", "Barkarby", "Karlberg", "08:21", "08:40"], ["SUBWAY", "17", "Odenplan", "Östermalmstorg", "08:42", "08:50"], ["TRAM", "27", "Stockholms östra", "Täby centrum", "08:58", "09:21"]),
+    resa(["RAIL", "43", "Barkarby", "Solna", "08:22", "08:35"], ["TRAM", "30", "Solna station", "Alvik", "08:37", "08:50"], ["TRAM", "28", "Stockholms östra", "Täby centrum", "09:00", "09:22"]),
+    resa(["RAIL", "43", "Barkarby", "Sundbyberg", "08:24", "08:33"], ["BUS", "605", "Sundbybergs station", "Täby centrum", "08:40", "09:23"])];
+  const utan = Ranking.create({ ...config.ranking, keepFewestTransfers: false, routeSlackMinutes: 3, minRoutes: 3 }).mix(kand.map(t => ({ ...t })));
+  assert.ok(!utan.map(kort).includes("08:24–09:23 43>605"), "förutsättning: utan regeln faller bussresan bort");
+  const med = Ranking.create({ ...config.ranking, routeSlackMinutes: 3, minRoutes: 3 }).mix(kand.map(t => ({ ...t })));
+  assert.ok(med.map(kort).includes("08:24–09:23 43>605"));
+});
+
+test("resan med minst antal byten tas inte med om den är långt sämre", () => {
+  const snabb = resa(["SUBWAY", "13", "A", "B", "08:20", "08:30"], ["SUBWAY", "19", "B", "C", "08:31", "08:40"]);
+  const seg = resa(["BUS", "1", "A", "C", "08:20", "09:40"]);
+  assert.deepEqual(R.mix([snabb, seg]).map(kort), ["08:20–08:40 13>19"]);
+});

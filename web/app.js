@@ -472,6 +472,8 @@ async function routesBatch(dateTime, window = null) {
   base.filter = merge({ groupSimilarityKeepOne: sim, groupSimilarityKeepThree: sim }, base.filter);
   const profileVars = p => {
     const v = { ...base, prefs: merge(base.prefs, p.prefs) };
+    // Användarens bytestid (filter eller "säkrare byten") går före profilens
+    if (base.prefs?.transit?.transfer?.slack) v.prefs.transit.transfer.slack = base.prefs.transit.transfer.slack;
     if (p.modeCost) {   // t.ex. "spårtrafik": bussar viktas ned i sökningen
       const list = base.modes?.transit?.transit || ALL_MODES.flatMap(m => [m, ...(EXTRA_MODES[m] || [])]).map(mode => ({ mode }));
       v.modes = { ...(base.modes || {}), transit: { transit: list.map(x => p.modeCost[x.mode] != null ? { ...x, cost: { reluctance: p.modeCost[x.mode] } } : x) } };

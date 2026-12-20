@@ -70,11 +70,19 @@
       if (routes.length < (RK.minRoutes ?? 3))
         routes = best.filter(t => t._rank <= top._rank + (RK.routeSlackMaxMinutes ?? 25)).slice(0, RK.minRoutes ?? 3);
       routes = routes.slice(0, RK.maxRoutes);
-      const pick = new Map(routes.map(t => [tripKey(t), t]));
+      // Färre byten väger tungt: den bästa resan med minst antal byten tas alltid med (om den är inom den
+      // större marginalen), så att den inte försvinner bara för att ett buss–spår-byte straffas hårdare
+      if (RK.keepFewestTransfers !== false) {
+        const minTr = Math.min(...cands.map(transfers));
+        const f = cands.filter(t => transfers(t) === minTr).sort((a, b) => a._rank - b._rank)[0];
+        if (!routes.some(t => transfers(t) === minTr) && f._rank <= top._rank + (RK.routeSlackMaxMinutes ?? 25)) routes.push(f);
+      }
       const next = bySig.get(routeSig(top)).filter(t => start(t) > start(top))
         .sort((a, b) => start(a) - start(b)).slice(0, RK.nextDepartures);
-      for (const t of next) pick.set(tripKey(t), t);
-      return [...pick.values()].sort((a, b) => start(a) - start(b) || end(a) - end(b)).slice(0, RK.max);
+      // i prioritetsordning: vägarna, sedan nästa avgångar; max kort, sedan i tidsordning
+      const pick = new Map();
+      for (const t of [...routes, ...next]) if (pick.size < RK.max) pick.set(tripKey(t), t);
+      return [...pick.values()].sort((a, b) => start(a) - start(b) || end(a) - end(b));
     }
 
     return { RK, transferMin, score, mix };
