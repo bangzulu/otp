@@ -46,3 +46,24 @@ test("resan med minst antal byten tas inte med om den är långt sämre", () => 
   const seg = resa(["BUS", "1", "A", "C", "08:20", "09:40"]);
   assert.deepEqual(R.mix([snabb, seg]).map(kort), ["08:20–08:40 13>19"]);
 });
+
+// Punkt 2: resor som är sämre på alla sätt visas inte
+test("resa som går tidigare, kommer fram senare och har lika många byten tas bort", () => {
+  const gang = resa(["gå", "08:19", "08:39", "Bromma flygplats", "Karlsbodavägen"], ["TRAM", "30", "Karlsbodavägen", "Sickla kaj", "08:39", "09:20"]);
+  const sparv = resa(["gå", "08:27", "08:30", "Bromma flygplats", "Bromma flygplats"], ["TRAM", "30", "Alvik", "Sickla kaj", "08:35", "09:13"]);
+  assert.deepEqual(R.mix([gang, sparv]).map(kort), ["08:27–09:13 30"]);
+});
+test("en resa med färre byten är inte sämre på alla sätt", () => {
+  const direkt = resa(["gå", "08:19", "08:39"], ["TRAM", "30", "Karlsbodavägen", "Sickla kaj", "08:39", "09:20"]);
+  const byte = resa(["TRAM", "31", "Bromma flygplats", "Alvik", "08:27", "08:40"], ["TRAM", "30", "Alvik", "Sickla kaj", "08:42", "09:13"]);
+  assert.deepEqual(R.mix([direkt, byte]).map(kort), ["08:19–09:20 30", "08:27–09:13 31>30"]);
+});
+test("nästa avgångar på samma väg påverkas inte", () => {
+  const t = ["08:17", "08:22", "08:27"].map((s, i) => resa(["SUBWAY", "13", "Bredäng", "Mariatorget", s, ["08:31", "08:36", "08:41"][i]]));
+  assert.deepEqual(R.mix(t).map(kort), ["08:17–08:31 13", "08:22–08:36 13", "08:27–08:41 13"]);
+});
+test("väntan på bytet: samma påstigning, senare framme, fler byten tas bort", () => {
+  const t13 = resa(["SUBWAY", "13", "Bredäng", "Mariatorget", "08:19", "08:33"], ["gå", "08:33", "08:50"]);
+  const b4 = resa(["SUBWAY", "13", "Bredäng", "Hornstull", "08:19", "08:30"], ["BUS", "4", "Hornstull", "Eriksdal", "08:39", "08:51"], ["gå", "08:51", "08:56"]);
+  assert.deepEqual(R.mix([t13, b4]).map(kort), ["08:19–08:50 13"]);
+});

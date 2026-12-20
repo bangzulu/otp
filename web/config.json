@@ -81,6 +81,7 @@
     "departureDelayWeight": 0.5,
     "minRoutes": 3,
     "routeSlackMaxMinutes": 25,
-    "keepFewestTransfers": true
+    "keepFewestTransfers": true,
+    "removeDominated": true
   }
 }

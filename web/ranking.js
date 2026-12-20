@@ -52,9 +52,17 @@
       return Math.round(sc * 10) / 10;
     }
 
+    /** o är minst lika bra som t: går samma tid eller senare, är framme samma tid eller tidigare, lika många
+     *  eller färre byten. Är de lika i allt behålls den med lägst poäng (sedan den första). */
+    const battre = (o, t, i, j) => start(o) >= start(t) && end(o) <= end(t) && transfers(o) <= transfers(t) &&
+      (start(o) > start(t) || end(o) < end(t) || transfers(o) < transfers(t) || o._score < t._score || (o._score === t._score && j < i));
+    /** Tar bort resor som är sämre på alla sätt än en annan. Nästa avgångar (går senare, framme senare) påverkas inte. */
+    const utanSamre = cands => cands.filter((t, i) => !cands.some((o, j) => j !== i && battre(o, t, i, j)));
+
     /** Väljer resorna som visas bland kandidaterna från alla sökprofiler. */
     function mix(cands, { wheelchair = false } = {}) {
       for (const t of cands) t._score = score(t, { wheelchair });
+      if (RK.removeDominated !== false) cands = utanSamre(cands);
       // Rangordning = poäng + vikt × minuter till påstigning (räknat från tidigaste påstigning bland kandidaterna)
       const t0 = Math.min(...cands.map(boardTime));
       for (const t of cands) t._rank = t._score + (RK.departureDelayWeight ?? 0.5) * (boardTime(t) - t0) / 60000;
