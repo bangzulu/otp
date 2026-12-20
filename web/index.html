@@ -11,24 +11,27 @@
 <!-- Gemensam SL-stil från navet; reservkopia i ui/ om navet inte svarar -->
 <link rel="stylesheet" href="https://navet-api.fly.dev/ui/v1/sl-stil.css" onerror="this.onerror=null;this.href='ui/sl-stil.css'">
 <link rel="stylesheet" href="style.css">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="ikon-180.png">
+<meta name="theme-color" content="#12151a">
 </head>
 <body>
 <div class="topbar"><div class="in"><span>OpenTripPlanner · testmiljö</span><span id="otp-status" class="dot">Ansluter …</span></div></div>
 <header class="site"><div class="in">
   <span class="logo" aria-hidden="true">OTP</span>
-  <nav aria-label="Huvudmeny"><a href="/" aria-current="page">Reseplanering</a><a href="/karta/">Reseplanering med karta</a></nav>
+  <nav aria-label="Huvudmeny"><a href="/" aria-current="page">Reseplanering</a></nav>
 </div></header>
 
-<main>
-<section class="hero"><div class="in">
-  <div class="tabs" role="tablist"><span role="tab" aria-selected="true" class="tab">Sök resa</span></div>
-  <form class="search" id="search" novalidate autocomplete="off">
+<main class="ws utan-karta" id="ws">
+  <div class="tabs" role="tablist"><button type="button" role="tab" class="tab" id="tab-sok" aria-selected="true" aria-controls="search">Sök resa</button><button type="button" role="tab" class="tab" id="tab-mina" aria-selected="false" aria-controls="mine" tabindex="-1">Mina resor<span class="tabn" id="mina-n"></span></button><button type="button" role="tab" class="tab" id="tab-inst" aria-selected="false" aria-controls="mine" tabindex="-1">Inställningar</button></div>
+  <form class="search" id="search" role="tabpanel" aria-labelledby="tab-sok" novalidate autocomplete="off">
     <h1>Vart vill du åka?</h1>
     <div class="fromto">
       <div class="field" id="f-from"><label for="from">Från</label></div>
       <button type="button" class="swap" id="swap" aria-label="Byt plats på Från och Till"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M7 4 3 8l4 4M3 8h14M17 12l4 4-4 4M21 16H7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <div class="field" id="f-to"><label for="to">Till</label></div>
     </div>
+    <button type="button" class="link valj-karta" id="valj-karta" aria-expanded="false" aria-controls="bigmap"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><span>Välj på karta</span></button>
 
     <fieldset class="when">
       <legend>När vill du åka?</legend>
@@ -42,6 +45,7 @@
         <div class="field small"><label for="time">Tid</label><input type="time" id="time" step="60"></div>
       </div>
     </fieldset>
+
 
     <button type="button" class="toggle" id="filters-toggle" aria-expanded="false" aria-controls="filters">
       <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -57,6 +61,14 @@
           <label class="check"><input type="checkbox" name="mode" value="TRAM" checked><span>Spårvagn/lokalbana</span></label>
           <label class="check"><input type="checkbox" name="mode" value="FERRY" checked><span>Båt</span></label>
           <label class="check"><input type="checkbox" name="mode" value="BUS" checked><span>Buss</span></label>
+        </div>
+      </fieldset>
+      <fieldset class="kombi">
+        <legend>Börja resan med</legend>
+        <div class="checks">
+          <label class="check"><input type="checkbox" name="kombi" value="CAR"><span>Bil till infartsparkering</span></label>
+          <label class="check"><input type="checkbox" name="kombi" value="BICYCLE"><span>Cykel till cykelparkering</span></label>
+          <label class="check"><input type="checkbox" name="kombi" value="BOARD"><span>Cykel med ombord (där det är tillåtet)</span></label>
         </div>
       </fieldset>
       <label class="check"><input type="checkbox" id="wheelchair"><span>Resa utan trappor (stegfritt)</span></label>
@@ -90,16 +102,21 @@
 
     <div class="submit"><button type="submit" class="primary">Sök</button></div>
     <p class="formerror" id="formerror" role="alert" hidden></p>
+    <div class="aktiva" id="aktiva" hidden></div>
   </form>
-</div></section>
+<section class="mine" id="mine" role="tabpanel" aria-labelledby="tab-mina" hidden></section>
+<div class="bigmap" id="bigmap" role="region" aria-label="Karta. Klicka på kartan för att välja Från eller Till; resförslagen ritas här."></div>
 
 <section class="results" id="results" aria-live="polite" hidden><div class="in">
+  <div class="banner" id="banner" hidden></div>
+  <div class="jamfor" id="jamfor" hidden></div>
   <div class="pager top"><button type="button" class="link" id="earlier"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="m6 15 6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Tidigare resor</button></div>
   <div id="list"></div>
   <div class="pager"><button type="button" class="link" id="later"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Senare resor</button></div>
 </div></section>
 </main>
 
+<div class="toast" id="avis-toast" role="alert" hidden></div>
 <footer class="site"><div class="in">Resor från OpenTripPlanner (SL GTFS Regional + OpenStreetMap) · platsuppslag och SL-stil från navet</div></footer>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>

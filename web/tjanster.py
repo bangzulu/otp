@@ -1,4 +1,4 @@
-"""Tillägg som testversionen (/karta/) använder: aviseringar för fästa resor (Web Push),
+"""Tillägg som resesöket använder: aviseringar för fästa resor (Web Push),
 delad resa med position och väder från SMHI. Allt hålls i minnet: klienten registrerar om sig.
 
 Web Push kräver paketet cryptography (finns i Docker-bilden). Saknas det svarar /api/push/nyckel 503

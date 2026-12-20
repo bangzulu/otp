@@ -161,34 +161,29 @@ def _vakt():
             _ping(OTP_URL + "/")
 
 
-# Testversioner: grenen test/karta packas vid driftsättningen in i web/karta och nås på /karta/.
-# Sökvägen kortas så att config, api och /otp/ fungerar som vanligt; statiska filer tas från web/karta.
-TEST_DIR = os.path.join(ROOT, "karta")
-
-
 class Handler(http.server.SimpleHTTPRequestHandler):
     extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map, ".webmanifest": "application/manifest+json"}
 
-    def test_prefix(self):
-        if not os.path.isdir(TEST_DIR):
+    # Kartversionen låg tidigare på /karta/ och är nu huvudsidan: gamla länkar (även delade resor) skickas vidare.
+    def gammal_karta(self, skicka=True):
+        if self.path.split("?")[0] != "/karta" and not self.path.startswith("/karta/"):
             return False
-        if self.path.split("?")[0] == "/karta":
-            self.send_response(301)
-            self.send_header("Location", "/karta/" + (self.path[6:] if "?" in self.path else ""))
-            self.send_header("Content-Length", "0")
-            self.end_headers()
-            return True
-        if self.path.startswith("/karta/"):
-            self.path = self.path[6:]
-            self.directory = TEST_DIR
-        return False
+        rest = self.path[6:].lstrip("/")
+        if not skicka:                      # API-anrop från en gammal sida: korta bara sökvägen
+            self.path = "/" + rest
+            return False
+        self.send_response(301)
+        self.send_header("Location", "/" + rest)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+        return True
 
     def end_headers(self):
         self.send_header("Cache-Control", "no-store")
         super().end_headers()
 
     def do_GET(self):
-        if self.test_prefix():
+        if self.gammal_karta():
             return
         if self.path == "/healthz":   # Flys hälsokontroll: räknas inte som aktivitet
             self.send_response(200)
@@ -270,13 +265,13 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         return True
 
     def do_PUT(self):
-        self.test_prefix()
+        self.gammal_karta(skicka=False)
         _senast["anrop"] = time.time()
         if not self.api():
             self.send_error(405)
 
     def do_POST(self):
-        self.test_prefix()
+        self.gammal_karta(skicka=False)
         _senast["anrop"] = time.time()
         if self.path.startswith("/otp/"):
             self.proxy()

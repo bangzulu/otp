@@ -1,0 +1,30 @@
+{
+  "_om": "Priser och utsläppsfaktorer som testversionen visar. Ändra här; inget annat behöver byggas om. Priser i kronor för vuxen och rabatterat.",
+  "priser": {
+    "sl": { "namn": "SL-biljett 75 min", "vuxen": 43, "rabatterat": 26, "kontrollerat": false,
+      "kalla": "sl.se, 2025 (2027 oförändrat enligt SL:s prisbesked; 2026 ej kontrollerat)" },
+    "ul_sl": { "namn": "UL+SL-biljett 150 min", "vuxen": 81, "rabatterat": 53, "kontrollerat": false, "kalla": "ul.se (odaterad)" },
+    "ul": { "namn": "UL-biljett", "vuxen": null, "kontrollerat": false, "kalla": "Pris efter zon, se ul.se" },
+    "arlanda_passage": { "namn": "Arlandapassage", "vuxen": 162, "fran": "2027-01-07",
+      "fore": "Passageavgift tillkommer till och från Arlanda C", "kontrollerat": true, "kalla": "sl.se, priser från 7 januari 2027" },
+    "arlanda_sl": { "namn": "Arlanda + SL, enkel 120 min", "vuxen": 205, "rabatterat": 188, "fran": "2027-01-07", "kontrollerat": true,
+      "kalla": "sl.se, priser från 7 januari 2027" }
+  },
+  "co2": {
+    "_om": "Gram koldioxidekvivalenter per personkilometer. Grova uppskattningar: byt mot SL:s/Trafikverkets officiella faktorer.",
+    "kalla": "Uppskattning (byt mot officiella värden)",
+    "CAR": 120, "BUS": 15, "COACH": 15, "TROLLEYBUS": 15, "SUBWAY": 1, "RAIL": 1, "MONORAIL": 1, "TRAM": 1, "FERRY": 60,
+    "BICYCLE": 0, "WALK": 0
+  },
+  "cykel_ombord": {
+    "rubrik": "Cykel ombord",
+    "regler": [
+      "Tillåtet på pendeltåg, Tvärbanan, Lidingöbanan och Roslagsbanan (där bara på de nyare tågen X15p).",
+      "Inte i rusningstid: vardagar 6–9 och 15–18. Helger hela dagen.",
+      "I mån av plats. Elcyklar får inte tas med.",
+      "Inte på tunnelbanan. På Roslagsbanan får du inte stiga på eller av med cykel vid Torsvik, Arninge eller Roslags Näsby.",
+      "Hopfällbar cykel (högst 120 cm), små barncyklar och sparkcyklar utan motor får alltid tas med."
+    ],
+    "kalla": "sl.se (Tvärbanan, Lidingöbanan, Roslagsbanan); pendeltåg enligt kommunernas cykelkartor"
+  }
+}

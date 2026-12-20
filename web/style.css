@@ -178,4 +178,256 @@ footer.site{background:var(--topbar);color:var(--topbar-ink);font-size:var(--fs-
 /* ikoner från navet (utan egen storlek) */
 .alertflag svg,.alert>svg{width:20px;height:20px;flex:none}
 .walk svg{width:18px;height:18px}
+
+/* ---------- Test: sökbox och karta på en gemensam platta; kartan växer neråt när resultaten visas (gren test/karta) ---------- */
+.ws{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto auto auto;align-items:start;
+  padding:24px clamp(16px,2vw,32px) 0;background:linear-gradient(180deg,var(--header) 0 0) top/100% 120px no-repeat}
+.ws::before{content:"";grid-area:2/1/3/3;align-self:stretch;background:var(--section);border-radius:var(--r);
+  box-shadow:0 1px 3px rgb(0 0 0 / .08)}
+.ws .tabs{grid-area:1/1;justify-content:flex-start}
+.ws .search{grid-area:2/1;background:none;position:relative}
+.ws .search h1{text-align:left}
+.ws .search .submit{justify-content:flex-start}
+.bigmap{grid-area:2/2;align-self:stretch;min-height:360px;margin:clamp(16px,2.5vw,24px) clamp(16px,2.5vw,24px) clamp(16px,2.5vw,24px) 0;
+  border-radius:var(--r);overflow:hidden;background:var(--surface);z-index:0}
+.ws .results{grid-area:3/1;padding:0 clamp(16px,2.5vw,24px) clamp(16px,2.5vw,24px)}
+.ws .trip{background:var(--surface)}
+.ws.har-resultat::before{grid-area:2/1/4/3}
+.ws .results .in{max-width:none;padding:0}
+/* Efter sökning: kartan sträcker sig ned bredvid resultaten och följer med när man scrollar */
+.ws.har-resultat .bigmap{grid-row:2/4;align-self:start;position:sticky!important;top:16px;height:calc(100vh - 32px);max-height:calc(100% - 2 * clamp(16px,2.5vw,24px))}
+.detail{grid-template-columns:minmax(0,1fr)}
+.trip.hover{border-color:var(--link)}
+@media (max-width:900px){
+  .ws{grid-template-columns:minmax(0,1fr)}
+  .ws::before{grid-area:2/1/4/2}
+  .bigmap,.ws.har-resultat .bigmap{grid-area:3/1;position:relative!important;top:auto;height:45vh;min-height:0;margin:0 clamp(16px,2.5vw,24px) clamp(16px,2.5vw,24px)}
+  .ws .results{grid-area:4/1}
+  .ws.har-resultat::before{grid-area:2/1/5/2}
+}
+.pin{position:relative}
+.pin span{position:absolute;left:0;bottom:6px;transform:translateX(-50%);white-space:nowrap;padding:2px 10px;border-radius:var(--r);
+  font:625 14px/22px var(--font);background:var(--cta);color:var(--cta-ink);box-shadow:0 1px 4px rgb(0 0 0 / .35);cursor:grab}
+.pin span::after{content:"";position:absolute;left:50%;top:100%;margin-left:-6px;border:6px solid transparent;border-top-color:var(--cta)}
+.pin-to span{background:var(--text);color:var(--page)}
+.pin-to span::after{border-top-color:var(--text)}
+.mapchoice{display:flex;flex-direction:column;gap:8px;min-width:170px}
+.mapchoice button{min-height:44px;padding:0 14px;border:2px solid var(--link);border-radius:var(--r);background:var(--surface);color:var(--link);font:625 15px var(--font);cursor:pointer;text-align:left}
+.mapchoice button:hover{background:var(--card-hover)}
+.bigmap .leaflet-popup-content-wrapper,.bigmap .leaflet-popup-tip{background:var(--surface);color:var(--text)}
+/* Testvyn: Från och Till under varandra, bytknappen till höger */
+.ws .fromto{grid-template-columns:minmax(0,1fr) 44px;grid-template-areas:"from swap" "to swap"}
+.ws #f-from{grid-area:from}.ws #f-to{grid-area:to}
+.ws .swap{grid-area:swap;align-self:center;transform:rotate(90deg)}
 header nav{display:flex;gap:32px;flex-wrap:wrap}
+/* Flikar: Sök resa / Mina resor */
+.ws .tab{border:0;font:inherit;font-weight:625;font-size:clamp(15.66px,calc(15px + .2vw),17.4px);color:var(--text);cursor:pointer;min-height:44px}
+.ws .tab[aria-selected="false"]{background:transparent;color:var(--header-ink);text-decoration:none}
+.ws .tab[aria-selected="false"]:hover{text-decoration:underline}
+.ws .tab:focus-visible{outline:3px solid var(--link);outline-offset:2px}
+.ws.mina .search,.ws.mina .results{display:none}
+.ws.mina::before{grid-area:2/1/4/3}
+.ws.mina .bigmap{grid-row:2/4;align-self:start;position:sticky!important;top:16px;height:calc(100vh - 32px);max-height:calc(100% - 2 * clamp(16px,2.5vw,24px))}
+.mine{grid-area:2/1;grid-row:2/4;padding:clamp(16px,2.5vw,24px);min-height:420px}
+.mine h1{text-align:left;margin-bottom:8px}
+.mine h1:focus{outline:none}
+.mine-intro,.fl-note{color:var(--muted);font-size:var(--fs-small);margin:0 0 16px}
+.pinned{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.pinned-item{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;background:var(--surface);border-radius:var(--r);padding:12px 12px 12px 16px}
+.pinned-link{display:grid;gap:4px;color:var(--text);text-decoration:none;flex:1;min-height:44px}
+.pinned-link:hover .times{text-decoration:underline}
+.pinned-item.slut{opacity:.75}
+.pstatus{font-size:var(--fs-small);color:var(--muted)}
+.pstatus.pagar,.pinned-item.pagar .pstatus{color:var(--ok);font-weight:625}
+/* Realtid: fordonets läge */
+.live{display:block;margin:6px 0;font-size:var(--fs-small);color:var(--text)}
+.trip > .live{margin:-6px 18px 14px}
+.live .age{color:var(--muted);margin-left:8px;white-space:nowrap}
+.livedot{display:inline-block;vertical-align:middle;margin-right:8px;width:10px;height:10px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 0 var(--ok);animation:livepuls 2s infinite}
+@keyframes livepuls{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--ok) 60%,transparent)}70%{box-shadow:0 0 0 8px transparent}100%{box-shadow:0 0 0 0 transparent}}
+@media (prefers-reduced-motion:reduce){.livedot{animation:none}}
+.tl .vehdot{position:absolute;left:50%;top:4px;width:22px;height:22px;margin-left:-11px;border-radius:50%;background:var(--lc);border:3px solid var(--surface);box-shadow:0 0 0 2px var(--lc);z-index:2;transition:top .8s}
+.tl .vehdot.kommer{top:-22px;opacity:.85}
+.veh-in{position:absolute;transform:translate(-50%,-50%);display:flex;filter:drop-shadow(0 1px 3px rgb(0 0 0 / .45))}
+.veh-in i{position:absolute;left:50%;top:50%;width:0;height:0;margin:-26px 0 0 -6px;border:6px solid transparent;border-bottom:9px solid var(--lc);transform-origin:6px 26px}
+.detail-actions{display:flex;justify-content:flex-end;margin:0 0 12px}
+.secondary{display:inline-flex;align-items:center;gap:8px}
+/* Följ resan */
+.back{margin:0 0 8px}
+.back a{color:var(--link);font-weight:625}
+.fl-route{margin:0 0 16px;color:var(--text)}
+.fl-now{display:flex;gap:16px;align-items:flex-start;background:var(--surface);border-radius:var(--r);padding:16px;margin:0 0 16px;border-left:0}
+.fl-now p{margin:0}
+.fl-h{font-size:clamp(20px,calc(19.6px + .1vw),22px);line-height:1.3;font-weight:625}
+.fl-d{margin-top:4px!important}
+.fl-step{margin-top:8px!important;font-weight:625}
+.fl-badge{flex:none;padding-top:2px}
+.fl-actions{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin:0 0 16px}
+.fl-actions .secondary[aria-pressed="true"]{background:var(--link);color:var(--surface)}
+.prog{list-style:none;margin:0 0 16px;padding:0}
+.prog .pl{display:grid;grid-template-columns:52px 14px minmax(0,1fr);column-gap:12px}
+.prog .t{font-weight:625;font-variant-numeric:tabular-nums}
+.prog .t .sched{display:block;margin:0}
+.prog .pbar{position:relative}
+.prog .pbar::before{content:"";position:absolute;left:4px;top:8px;bottom:-8px;width:6px;border-radius:3px;
+  background:linear-gradient(var(--lc) 0 var(--p),color-mix(in srgb,var(--lc) 30%,var(--surface)) var(--p))}
+.prog .pl.walking .pbar::before{background:linear-gradient(var(--muted) 0 var(--p),var(--line) var(--p))}
+.prog .pl.end .pbar::before{display:none}
+.prog .pbar::after{content:"";position:absolute;left:-2px;top:4px;width:18px;height:18px;box-sizing:border-box;border-radius:50%;background:var(--surface);border:3px solid var(--lc,var(--muted));z-index:1}
+.prog .pl.klar .pbar::after{background:var(--lc,var(--muted))}
+.prog .pl.end.klar .pbar::after{background:var(--ok);border-color:var(--ok)}
+.prog .nupunkt{position:absolute;left:-6px;top:calc(8px + var(--p));width:26px;height:26px;margin-top:-13px;border-radius:50%;background:var(--link);border:4px solid var(--surface);box-shadow:0 0 0 2px var(--link);z-index:2}
+.prog .pbody{padding-bottom:20px}
+.prog .pname{display:flex;justify-content:space-between;gap:8px;font-weight:625}
+.prog .pdesc{font-size:var(--fs-small);color:var(--muted);margin-top:2px}
+.prog .pl.klar .pname,.prog .pl.klar .t{color:var(--muted)}
+.stops li.passerad{text-decoration:line-through;text-decoration-color:var(--muted)}
+@media (max-width:900px){
+  .mine{grid-area:3/1;min-height:0}
+  .ws.mina::before{grid-area:2/1/4/2}
+  .ws.mina .bigmap{grid-area:2/1;position:relative!important;top:auto;height:38vh;max-height:none;margin:clamp(16px,2.5vw,24px) clamp(16px,2.5vw,24px) 0}
+}
+/* Börja resan med bil/cykel */
+.kombi{margin-top:12px}
+.kombitag{display:inline-block;margin-left:10px;vertical-align:middle;padding:0 8px;border-radius:var(--r);background:var(--chip);font-size:var(--fs-small);line-height:24px;font-weight:625;color:var(--text)}
+.walk.street{color:var(--text)}
+/* Jämförelse över resförslagen */
+.jamfor{margin:0 0 8px}
+.jf-rad{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.jf{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-areas:"ic n" "t t" "d d";column-gap:8px;row-gap:2px;align-items:center;align-content:start;text-align:left;
+  min-height:44px;padding:10px 12px;border:2px solid transparent;border-radius:var(--r);background:var(--surface);color:var(--text);font:inherit;cursor:pointer}
+.jf:hover:not([disabled]){border-color:var(--link)}
+.jf[disabled]{cursor:default;opacity:1}
+.jf[aria-pressed="true"]{border-color:var(--link);box-shadow:inset 0 0 0 1px var(--link)}
+.jf:focus-visible{outline:3px solid var(--link);outline-offset:2px}
+.jf-ic{grid-area:ic;display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--chip)}
+.jf-n{grid-area:n;font-size:var(--fs-small);color:var(--muted)}
+.jf-t{grid-area:t;margin-top:6px;font-weight:625;font-size:clamp(17px,calc(16.6px + .1vw),19px);white-space:nowrap}
+.jf-d{grid-area:d;font-size:var(--fs-small);color:var(--muted)}
+.jf-note{margin:8px 0 0;font-size:var(--fs-small);color:var(--muted)}
+.jamfor .loading{margin:0;color:var(--muted)}
+.tl .leg.street .bar::before{border-left:4px solid var(--text)}
+.tl .leg.street .bar::after{border-color:var(--text)}
+
+/* Mina platser och inställningar */
+.mine-h{font-size:var(--fs-body);margin:32px 0 8px}
+.platser{list-style:none;margin:0 0 16px;padding:0;display:grid;gap:8px}
+.platser li{display:flex;align-items:center;gap:10px;background:var(--surface);border-radius:var(--r);padding:8px 12px;min-height:44px}
+.platser li>span{flex:1;min-width:0}
+.platser .muted,.muted{color:var(--muted)}
+.plats-ny{display:grid;gap:12px;margin:0 0 8px;max-width:552px}
+.plats-ny fieldset{border:0;padding:0;margin:0}
+.plats-ny .formerror{margin:0}
+.pikon{display:grid;place-items:center;width:28px;height:28px;color:var(--link);flex:none}
+.pikon svg{width:22px;height:22px}
+.profil fieldset{border:0;padding:0;margin:0 0 12px}
+.profil .checks{margin:0 0 12px}
+
+/* Byten, banner, pris */
+.bytestag{display:inline-block;margin-left:10px;vertical-align:middle;padding:0 8px;border-radius:var(--r);font-size:var(--fs-small);line-height:24px;font-weight:625;background:var(--alert-bg);color:var(--text);border-left:4px solid var(--late)}
+.bytestag.miss{border-left-color:var(--notis-trafik)}
+.byte{margin:4px 0;font-size:var(--fs-small);color:var(--muted)}
+.byte.snavt,.byte.miss{color:var(--text);font-weight:625;border-left:4px solid var(--late);padding-left:8px}
+.byte.miss{border-left-color:var(--notis-trafik)}
+.pris-rad{display:flex;flex-wrap:wrap;gap:4px 24px;font-size:var(--fs-small);margin:8px 0 0}
+.pris-not{font-size:var(--fs-small);color:var(--muted);margin:4px 0 0}
+.banner{display:grid;gap:8px;background:var(--alert-bg);border-left:8px solid var(--link);border-radius:var(--r);padding:8px 16px;margin:0 0 16px}
+.banner>div{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center}
+.banner p{margin:0}
+.alert .undvik{margin-top:8px}
+
+/* Jämförelse: väder, CO2 */
+/* kompakta rutor: ikon och namn på en rad, tiden bredvid */
+.jf-rad{grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:6px}
+.jf{grid-template-columns:auto minmax(0,1fr);grid-template-areas:"ic n" "ic t" "d d" "c c" "r r";padding:6px 10px;row-gap:0;column-gap:8px;font-size:var(--fs-small);line-height:1.35}
+.jf-ic{width:28px;height:28px}
+.jf-ic svg{width:18px;height:18px}
+.jf-n{font-size:13px;line-height:1.3}
+.jf-t{margin-top:0;font-size:var(--fs-body);line-height:1.3}
+.jf-d,.jf-c,.jf-r{font-size:13px;line-height:1.35}
+.jf-d{margin-top:2px}
+.jf-c{grid-area:c;color:var(--muted)}
+.jf-r{grid-area:r;font-weight:625;color:var(--text)}
+.jf-vader{display:flex;gap:8px;align-items:flex-start;margin:0 0 8px;font-size:var(--fs-small)}
+.jf-vader svg{flex:none}
+.jf-vader.regn{background:var(--alert-bg);border-radius:var(--r);padding:8px 12px}
+
+/* Cykel ombord: regler */
+.regler{background:var(--surface);border-radius:var(--r);padding:8px 12px;margin:0 0 12px;font-size:var(--fs-small)}
+.regler summary{display:flex;gap:8px;align-items:center;min-height:44px;cursor:pointer;font-weight:625}
+.regler ul{margin:0 0 8px;padding-left:20px}
+
+/* Följ resan: problem, ny resa, dela */
+.fl-problem{display:flex;flex-wrap:wrap;gap:12px 16px;align-items:center;justify-content:space-between;background:var(--alert-bg);border-left:8px solid var(--notis-trafik);border-radius:var(--r);padding:12px 16px;margin:0 0 16px}
+.fl-problem p{margin:0}
+.fl-replan{background:var(--surface);border-radius:var(--r);padding:12px 16px;margin:0 0 16px}
+.fl-replan .mine-h{margin-top:0}
+.nyaresor{list-style:none;margin:0 0 8px;padding:0;display:grid;gap:8px}
+.nyaresor li{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:8px 12px;align-items:center;border-bottom:2px solid var(--line);padding:8px 0}
+@media (max-width:600px){.nyaresor li{grid-template-columns:1fr auto}.nyaresor .legs{grid-column:1/-1}}
+.fl-dela{background:var(--surface);border-radius:var(--r);padding:12px 16px;margin:0 0 16px}
+.fl-dela label{font-weight:625;display:block;margin:0 0 4px}
+.dela-rad{display:flex;gap:8px;flex-wrap:wrap}
+.dela-rad input{flex:1;min-width:12rem;min-height:44px;border:2px solid var(--field-border);border-radius:var(--r);padding:0 8px;font:inherit;background:var(--page);color:var(--text)}
+.fl-dela .fl-note{margin:8px 0}
+.fl-eta{font-size:var(--fs-body);margin:0 0 12px}
+
+/* Aktiva resor under sökformuläret */
+.aktiva{margin-top:24px}
+.aktiva h2{font-size:var(--fs-body);margin:0 0 8px}
+/* Aviseringar */
+.fl-avis{background:var(--surface);border-radius:var(--r);padding:12px 16px;margin:0 0 16px}
+.fl-avis .mine-h{margin-top:0}
+.fl-avis .avis-under{margin:-4px 0 16px 36px}
+.avis-epost{display:grid;gap:8px;max-width:552px}
+.avis-knappar{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
+.toast{position:fixed;z-index:2000;left:50%;bottom:16px;transform:translateX(-50%);width:min(552px,calc(100vw - 32px));display:grid;gap:8px}
+.toast-rad{display:flex;gap:12px;align-items:flex-start;justify-content:space-between;background:var(--surface);color:var(--text);border-left:8px solid var(--link);border-radius:var(--r);padding:12px 16px;box-shadow:0 6px 18px rgb(0 0 0 / .25)}
+.toast-rad p{margin:0}
+/* Sparad resa: byten som i resplaneraren */
+.pbody .meta{margin:4px 0}
+.pbody .tips{margin:4px 0;font-size:var(--fs-small)}
+.pavstig{margin:8px 0 0;font-size:var(--fs-small)}
+@media (max-width:600px){.ws .tab{padding:10px 12px;white-space:nowrap}.ws .tabs{gap:0;overflow-x:auto}}
+/* Spårkartan i kartrutan */
+.sparram{position:absolute;inset:0;width:100%;height:100%;border:0;z-index:900;background:var(--page)}
+.spar-pa .leaflet-control-container{display:none}
+.kartval{position:absolute;top:10px;right:10px;z-index:1000}
+.kartknapp{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 12px;border:2px solid var(--link);border-radius:var(--r);background:var(--surface);color:var(--link);font:inherit;font-weight:625;cursor:pointer;box-shadow:0 1px 4px rgb(0 0 0 / .25)}
+.kartknapp:hover{text-decoration:underline}
+.kartknapp:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+/* Sök resa utan karta: sökboxen över hela bredden tills man sökt eller valt ”Välj på karta” */
+.ws.utan-karta{grid-template-columns:minmax(0,1fr)}
+.ws.utan-karta::before{grid-area:2/1/3/2}
+.ws.utan-karta.har-resultat::before{grid-area:2/1/4/2}
+.ws.utan-karta > .bigmap{display:none}
+.valj-karta{display:inline-flex;align-items:center;gap:8px;min-height:44px;margin:8px 0 0;padding:0;border:0;background:none;color:var(--link);font:625 var(--fs-body) var(--font);cursor:pointer}
+.valj-karta:hover span{text-decoration:underline}
+.valj-karta[hidden]{display:none}
+/* Resväg/Karta i den öppnade resan: bara på mobil */
+.resflikar{display:none}
+.dkarta .bigmap{position:relative!important;top:auto!important;grid-area:auto!important;height:62vh!important;min-height:280px;max-height:none!important;margin:0!important}
+@media (max-width:900px){
+  .ws.har-resultat::before{grid-area:2/1/5/2}
+  .resflikar{display:flex;gap:4px;margin:0 0 12px;border-bottom:2px solid var(--line)}
+  .resflik{flex:1;min-height:44px;margin-bottom:-2px;border:0;border-bottom:4px solid transparent;background:none;color:var(--link);font:625 var(--fs-body) var(--font);cursor:pointer}
+  .resflik[aria-selected="true"]{color:var(--text);border-bottom-color:var(--brand,var(--link))}
+  .resflik:focus-visible{outline:3px solid var(--link);outline-offset:-3px}
+  .detail{padding:12px}
+}
+/* Mobil: jämförelserutorna på en rad */
+@media (max-width:600px){
+  .jf-rad{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px}
+  .jf{grid-template-columns:minmax(0,1fr);grid-template-areas:"ic" "n" "t";justify-items:center;text-align:center;padding:6px 2px;row-gap:2px}
+  .jf-ic{width:26px;height:26px}
+  .jf-n{font-size:12px;line-height:1.25;hyphens:auto;overflow-wrap:anywhere}
+  .jf-t{font-size:15px}
+  .jf-d,.jf-c,.jf-r{display:none}
+  .jf .lang{display:none}
+}
+.jf .kort{display:none}
+@media (max-width:600px){.jf .kort{display:inline}}
+@media (min-width:901px){
+  .ws.utan-karta .fromto{grid-template-columns:minmax(0,1fr) 44px minmax(0,1fr);grid-template-areas:"from swap to"}
+  .ws.utan-karta .swap{transform:none;align-self:end}
+}

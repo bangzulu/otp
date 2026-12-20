@@ -40,6 +40,10 @@ query Plan(
         generalizedCost
         systemNotices { tag text }
         legs {
+          id
+          serviceDate
+          trip { gtfsId bikesAllowed pattern { code } }
+          realtimeState
           mode
           transitLeg
           realTime
@@ -48,8 +52,8 @@ query Plan(
           distance
           start { scheduledTime estimated { time delay } }
           end { scheduledTime estimated { time delay } }
-          from { name lat lon stop { gtfsId name platformCode } }
-          to { name lat lon stop { gtfsId name platformCode } }
+          from { name lat lon stop { gtfsId name platformCode } vehicleParking { name } }
+          to { name lat lon stop { gtfsId name platformCode } vehicleParking { name } }
           route { gtfsId shortName longName color textColor mode agency { name } }
           legGeometry { points }
           alerts { id alertHeaderText alertDescriptionText }
@@ -67,7 +71,7 @@ query Plan(
               ... on Entrance { name publicCode wheelchairAccessible }
             }
           }
-          intermediatePlaces { name lat lon arrival { scheduledTime estimated { time } } }
+          intermediatePlaces { name lat lon stop { gtfsId } arrival { scheduledTime estimated { time } } }
         }
       }
     }
