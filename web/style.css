@@ -444,3 +444,5 @@ header nav{display:flex;gap:32px;flex-wrap:wrap}
 .stops li > span:first-child .sched{display:block;margin:0}
 /* Progressvyn: gång är streckad (nedtonad som förut), åkta delar heldragna */
 .prog .pl.walking .pbar::before{-webkit-mask:repeating-linear-gradient(180deg,#000 0 6px,transparent 6px 12px);mask:repeating-linear-gradient(180deg,#000 0 6px,transparent 6px 12px);width:4px;left:5px}
+/* Inställningar: ingen karta, panelen över hela bredden */
+.ws.mina.utan-karta::before{grid-area:2/1/4/2}

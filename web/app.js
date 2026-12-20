@@ -142,7 +142,7 @@ const karta = { oppen: false };
 function kartaHemma() { if ($("bigmap").parentElement !== $("ws")) $("mine").after($("bigmap")); }
 function kartlage() {
   const ws = $("ws"), res = ws.classList.contains("har-resultat"), iResa = $("bigmap").parentElement !== ws;
-  const utan = mode === "sok" && !karta.oppen && !iResa && (mobil.matches || !res);
+  const utan = mode === "inst" || (mode === "sok" && !karta.oppen && !iResa && (mobil.matches || !res));
   ws.classList.toggle("utan-karta", utan);
   const b = $("valj-karta");
   b.hidden = !mobil.matches && res;
