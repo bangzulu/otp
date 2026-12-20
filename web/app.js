@@ -461,9 +461,13 @@ const RK = RANK.RK;
 const ms = iso => new Date(iso).getTime();
 const transferMin = RANK.transferMin;
 const score = t => RANK.score(t, { wheelchair: !!state.f?.wheelchair });
-const mix = cands => RANK.mix(cands, { wheelchair: !!state.f?.wheelchair });
-async function routesBatch(dateTime, window = null) {
-  const base = variables({ ...state, f: { ...state.f, dateTime } });
+const mix = (cands, o = {}) => RANK.mix(cands, { wheelchair: !!state.f?.wheelchair, ...o });
+// tidigare: vald avgångstid – sök startEarlierMinutes tidigare, så att en avgång precis på den valda tiden
+// kommer med trots gången till hållplatsen (OTP börjar gå vid söktiden). Resor som stiger på före tas bort i mix().
+async function routesBatch(dateTime, window = null, { tidigare = false } = {}) {
+  const tidig = tidigare && dateTime.earliestDeparture ? (ALT.startEarlierMinutes ?? 0) : 0;
+  const fraga = tidig ? { earliestDeparture: isoPlus(dateTime.earliestDeparture, -tidig) } : dateTime;
+  const base = variables({ ...state, f: { ...state.f, dateTime: fraga } });
   delete base.after; delete base.before; delete base.last;
   base.first = ALT.perQuery || 12;
   if (window) base.searchWindow = window;
@@ -489,7 +493,8 @@ async function routesBatch(dateTime, window = null) {
     if ((t.systemNotices || []).length) continue;            // bortfiltrerade (felsökningsläget) visas inte här
     if (!cands.has(tripKey(t))) cands.set(tripKey(t), t);
   }
-  return { trips: mix([...cands.values()]), errors: ok.flatMap(r => r.routingErrors) };
+  const searchTime = dateTime.earliestDeparture ? ms(dateTime.earliestDeparture) : null;
+  return { trips: mix([...cands.values()], { searchTime, earliestStart: searchTime != null ? searchTime - tidig * 60000 : null }), errors: ok.flatMap(r => r.routingErrors) };
 }
 async function runRoutes({ scroll }) {
   $("results").hidden = false; $("ws").classList.add("har-resultat"); if (mobil.matches) karta.oppen = false; kartlage();
@@ -497,8 +502,9 @@ async function runRoutes({ scroll }) {
   syncUrl();
   const extra = startExtras();
   try {
-    let b = await routesBatch(state.f.dateTime);
-    if (!b.trips.length) b = await routesBatch(state.f.dateTime, "PT4H");   // glest trafikerat (kväll, landsbygd): sök längre fram
+    const tidigare = state.f.when === "dep";
+    let b = await routesBatch(state.f.dateTime, null, { tidigare });
+    if (!b.trips.length) b = await routesBatch(state.f.dateTime, "PT4H", { tidigare });   // glest trafikerat (kväll, landsbygd): sök längre fram
     state.trips = b.trips; state.errors = b.errors; state.page = null;
     $("list").style.opacity = "";
     render();

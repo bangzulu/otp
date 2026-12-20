@@ -60,7 +60,10 @@
     const utanSamre = cands => cands.filter((t, i) => !cands.some((o, j) => j !== i && battre(o, t, i, j)));
 
     /** Väljer resorna som visas bland kandidaterna från alla sökprofiler. */
-    function mix(cands, { wheelchair = false } = {}) {
+    //   searchTime: vald avgångstid (ms). Resor som stiger på före den tas bort.
+    //   earliestStart: tidigaste start (ms) för resor som börjar med gång före searchTime (se startEarlierMinutes).
+    function mix(cands, { wheelchair = false, searchTime = null, earliestStart = null } = {}) {
+      if (searchTime != null) cands = cands.filter(t => boardTime(t) >= searchTime && start(t) >= (earliestStart ?? searchTime));
       for (const t of cands) t._score = score(t, { wheelchair });
       if (RK.removeDominated !== false) cands = utanSamre(cands);
       // Rangordning = poäng + vikt × minuter till påstigning (räknat från tidigaste påstigning bland kandidaterna)

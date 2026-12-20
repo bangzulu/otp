@@ -67,3 +67,16 @@ test("väntan på bytet: samma påstigning, senare framme, fler byten tas bort",
   const b4 = resa(["SUBWAY", "13", "Bredäng", "Hornstull", "08:19", "08:30"], ["BUS", "4", "Hornstull", "Eriksdal", "08:39", "08:51"], ["gå", "08:51", "08:56"]);
   assert.deepEqual(R.mix([t13, b4]).map(kort), ["08:19–08:50 13"]);
 });
+
+// Punkt 3: avgång precis på den valda tiden
+test("avgång på söktiden kommer med när resan börjar med kort gång före söktiden", () => {
+  const sok = new Date("2027-01-12T08:15:00+01:00").getTime();
+  const b579 = resa(["gå", "08:14", "08:15", "Märsta", "Märsta station"], ["BUS", "579", "Märsta station", "Sigtuna busstation", "08:15", "08:32"]);
+  const b570 = resa(["gå", "08:26", "08:27", "Märsta", "Märsta station"], ["BUS", "570", "Märsta station", "Sigtuna busstation", "08:27", "08:44"]);
+  const tidig = resa(["gå", "08:11", "08:12", "Märsta", "Märsta station"], ["BUS", "570", "Märsta station", "Sigtuna busstation", "08:12", "08:29"]);
+  const lang = resa(["gå", "08:05", "08:16", "Märsta", "Märsta station"], ["BUS", "583", "Märsta station", "Sigtuna busstation", "08:16", "08:40"]);
+  const val = R.mix([b579, b570, tidig, lang], { searchTime: sok, earliestStart: sok - 3 * 60000 }).map(kort);
+  assert.ok(val.includes("08:14–08:32 579"), "579 kl. 08:15 ska komma med");
+  assert.ok(!val.includes("08:11–08:29 570"), "bussen 08:12 går före söktiden");
+  assert.ok(!val.includes("08:05–08:40 583"), "börjar mer än 3 min före söktiden");
+});
