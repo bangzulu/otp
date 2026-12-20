@@ -15,6 +15,7 @@
   const end = t => ms(realTime(t.legs.at(-1).end));
   const boardTime = t => ms(realTime((t.legs.find(l => l.transitLeg) || t.legs[0]).start));
   const transfers = t => Math.max(0, t.legs.filter(l => l.transitLeg).length - 1);
+  const walkMin = t => t.legs.filter(l => !l.transitLeg).reduce((s, l) => s + (ms(realTime(l.end)) - ms(realTime(l.start))), 0) / 60000;
   // En "väg" = samma sträckor med samma trafikslag (17/18/19 Alvik–Gullmarsplan är samma väg; nästa avgångar)
   const routeSig = t => t.legs.filter(l => l.transitLeg).map(l => `${modeGroup(l.mode)}:${l.from.name}>${l.to.name}`).join("+") || "gång";
   const tripKey = t => t.legs.map(l => `${l.mode}${l.route?.shortName ?? ""}@${l.start.scheduledTime}`).join("|");
@@ -53,8 +54,10 @@
     }
 
     /** o är minst lika bra som t: går samma tid eller senare, är framme samma tid eller tidigare, lika många
-     *  eller färre byten. Är de lika i allt behålls den med lägst poäng (sedan den första). */
-    const battre = (o, t, i, j) => start(o) >= start(t) && end(o) <= end(t) && transfers(o) <= transfers(t) &&
+     *  eller färre byten, och t har inte klart mindre gång (lessWalkMinutes). Är de lika i allt behålls den med
+     *  lägst poäng (sedan den första). */
+    const mindreGang = (t, o) => walkMin(t) <= walkMin(o) - (RK.lessWalkMinutes ?? Infinity);
+    const battre = (o, t, i, j) => start(o) >= start(t) && end(o) <= end(t) && transfers(o) <= transfers(t) && !mindreGang(t, o) &&
       (start(o) > start(t) || end(o) < end(t) || transfers(o) < transfers(t) || o._score < t._score || (o._score === t._score && j < i));
     /** Tar bort resor som är sämre på alla sätt än en annan. Nästa avgångar (går senare, framme senare) påverkas inte. */
     const utanSamre = cands => cands.filter((t, i) => !cands.some((o, j) => j !== i && battre(o, t, i, j)));
@@ -89,6 +92,13 @@
         const f = cands.filter(t => transfers(t) === minTr).sort((a, b) => a._rank - b._rank)[0];
         if (!routes.some(t => transfers(t) === minTr) && f._rank <= top._rank + (RK.routeSlackMaxMinutes ?? 25)) routes.push(f);
       }
+      // Mindre gång: den bästa resan med klart mindre gång (lessWalkMinutes) än den bästa resan tas med, om den
+      // annars är skaplig: högst ett byte till och inom routeSlackMaxMinutes
+      if (RK.lessWalkMinutes != null && !routes.some(t => mindreGang(t, top))) {
+        const g = cands.filter(t => mindreGang(t, top) && transfers(t) <= transfers(top) + 1 && t._rank <= top._rank + (RK.routeSlackMaxMinutes ?? 25))
+          .sort((a, b) => a._rank - b._rank)[0];
+        if (g) routes.push(g);
+      }
       const next = bySig.get(routeSig(top)).filter(t => start(t) > start(top))
         .sort((a, b) => start(a) - start(b)).slice(0, RK.nextDepartures);
       // i prioritetsordning: vägarna, sedan nästa avgångar; max kort, sedan i tidsordning
@@ -112,7 +122,7 @@
     return { RK, transferMin, score, mix, needsMore };
   }
 
-  const api = { create, merge, modeGroup, routeSig, tripKey, transfers, realTime };
+  const api = { create, merge, modeGroup, routeSig, tripKey, transfers, walkMin, realTime };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.Ranking = api;
 })(typeof self !== "undefined" ? self : this);

@@ -62,10 +62,23 @@ test("nästa avgångar på samma väg påverkas inte", () => {
   const t = ["08:17", "08:22", "08:27"].map((s, i) => resa(["SUBWAY", "13", "Bredäng", "Mariatorget", s, ["08:31", "08:36", "08:41"][i]]));
   assert.deepEqual(R.mix(t).map(kort), ["08:17–08:31 13", "08:22–08:36 13", "08:27–08:41 13"]);
 });
-test("väntan på bytet: samma påstigning, senare framme, fler byten tas bort", () => {
+test("samma påstigning, senare framme, fler byten och lika mycket gång tas bort", () => {
+  const t13 = resa(["SUBWAY", "13", "Bredäng", "Mariatorget", "08:19", "08:33"], ["gå", "08:33", "08:40"]);
+  const b57 = resa(["SUBWAY", "13", "Bredäng", "Hornstull", "08:19", "08:30"], ["BUS", "57", "Hornstull", "Eriksdal", "08:34", "08:41"], ["gå", "08:41", "08:46"]);
+  assert.deepEqual(R.mix([t13, b57]).map(kort), ["08:19–08:40 13"]);
+});
+
+// Mindre gång: ett alternativ med klart mindre gång lyfts in om det är skapligt i övrigt
+test("resa med klart mindre gång tas med fast den är framme lite senare (R1: T13 → buss 4)", () => {
   const t13 = resa(["SUBWAY", "13", "Bredäng", "Mariatorget", "08:19", "08:33"], ["gå", "08:33", "08:50"]);
-  const b4 = resa(["SUBWAY", "13", "Bredäng", "Hornstull", "08:19", "08:30"], ["BUS", "4", "Hornstull", "Eriksdal", "08:39", "08:51"], ["gå", "08:51", "08:56"]);
-  assert.deepEqual(R.mix([t13, b4]).map(kort), ["08:19–08:50 13"]);
+  const b4 = resa(["SUBWAY", "13", "Bredäng", "Hornstull", "08:19", "08:30"], ["gå", "08:30", "08:35"], ["BUS", "4", "Hornstull", "Eriksdal", "08:39", "08:51"], ["gå", "08:51", "08:56"]);
+  assert.deepEqual(R.mix([t13, b4]).map(kort), ["08:19–08:50 13", "08:19–08:56 13>4"]);
+});
+test("resa med mindre gång men två byten till tas inte med", () => {
+  const top = resa(["RAIL", "43", "Barkarby", "Sundbyberg", "08:24", "08:33"], ["gå", "08:33", "08:38"], ["BUS", "605", "Sundbybergs station", "Täby centrum", "08:40", "09:21"], ["gå", "09:21", "09:30"]);
+  const buss = resa(["BUS", "518", "A", "B", "08:19", "08:35"], ["BUS", "514", "B", "C", "08:39", "08:47"], ["BUS", "612", "C", "D", "08:47", "09:09"], ["BUS", "684", "D", "Täby", "09:09", "09:31"]);
+  const R1 = Ranking.create({ ...config.ranking, minRoutes: 1, minCards: 1 });   // bara regeln om mindre gång prövas
+  assert.deepEqual(R1.mix([top, buss]).map(kort), ["08:24–09:30 43>605"]);
 });
 
 // Punkt 3: avgång precis på den valda tiden

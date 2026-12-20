@@ -56,7 +56,7 @@
     "fillWindow": "PT2H"
   },
   "ranking": {
-    "_om": "Poäng i minuter (lägre är bättre): restid per delsträcka × vikt (tunnelbana gynnas) + väntan vid byten + bytesstraff per par av trafikslag. Rangordning = poäng + departureDelayWeight × minuter till påstigning. Visas: bästa olika vägar (sträckor) inom routeSlackMinutes, minst minRoutes inom routeSlackMaxMinutes, + nextDepartures nästa avgångar för den bästa vägen.",
+    "_om": "Poäng i minuter (lägre är bättre): restid per delsträcka × vikt (tunnelbana gynnas) + väntan vid byten + bytesstraff per par av trafikslag. Rangordning = poäng + departureDelayWeight × minuter till påstigning. Först tas resor bort som är sämre på alla sätt (removeDominated: en annan går samma tid eller senare, är framme samma tid eller tidigare och har lika många eller färre byten, och den här har inte lessWalkMinutes mindre gång). Visas: bästa olika vägar (sträckor) inom routeSlackMinutes, minst minRoutes inom routeSlackMaxMinutes, den bästa resan med minst antal byten (keepFewestTransfers) och den bästa med lessWalkMinutes mindre gång (högst ett byte till) om de är inom routeSlackMaxMinutes, + nextDepartures nästa avgångar för den bästa vägen. Färre än minRoutes olika vägar: påfyllning med nästa avgångar upp till minCards kort. Högst max kort. Koden: web/ranking.js, tester: make test.",
     "modeWeight": {
       "SUBWAY": 0.9,
       "RAIL": 0.95,
@@ -85,6 +85,7 @@
     "routeSlackMaxMinutes": 25,
     "keepFewestTransfers": true,
     "removeDominated": true,
-    "minCards": 4
+    "minCards": 4,
+    "lessWalkMinutes": 5
   }
 }
