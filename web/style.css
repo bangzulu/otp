@@ -431,3 +431,14 @@ header nav{display:flex;gap:32px;flex-wrap:wrap}
   .ws.utan-karta .fromto{grid-template-columns:minmax(0,1fr) 44px minmax(0,1fr);grid-template-areas:"from swap to"}
   .ws.utan-karta .swap{transform:none;align-self:end}
 }
+/* Från/Till: ”Välj på karta” i samma rutnät; på mobil fälten i full bredd och bytknappen under dem till höger */
+.ws .fromto{grid-template-areas:"from swap" "to swap" "valj valj"}
+.ws .fromto .valj-karta{grid-area:valj;justify-self:start;margin:0}
+@media (min-width:901px){.ws.utan-karta .fromto{grid-template-areas:"from swap to" "valj . ."}}
+@media (max-width:600px){
+  .ws .fromto{grid-template-columns:minmax(0,1fr) 44px;grid-template-areas:"from from" "to to" "valj swap";row-gap:8px}
+  .ws .swap{align-self:center;justify-self:end}
+}
+/* Mellanliggande hållplatser: försenad och ordinarie tid under varandra så att de inte går in i namnet */
+.stops li{grid-template-columns:48px minmax(0,1fr);align-items:start}
+.stops li > span:first-child .sched{display:block;margin:0}
