@@ -75,10 +75,12 @@ test("avgång på söktiden kommer med när resan börjar med kort gång före s
   const b570 = resa(["gå", "08:26", "08:27", "Märsta", "Märsta station"], ["BUS", "570", "Märsta station", "Sigtuna busstation", "08:27", "08:44"]);
   const tidig = resa(["gå", "08:11", "08:12", "Märsta", "Märsta station"], ["BUS", "570", "Märsta station", "Sigtuna busstation", "08:12", "08:29"]);
   const lang = resa(["gå", "08:05", "08:16", "Märsta", "Märsta station"], ["BUS", "583", "Märsta station", "Sigtuna busstation", "08:16", "08:40"]);
-  const val = R.mix([b579, b570, tidig, lang], { searchTime: sok, earliestStart: sok - 3 * 60000 }).map(kort);
+  const gang = resa(["gå", "08:13", "08:20", "Märsta", "Märsta station"], ["BUS", "575", "Märsta station", "Sigtuna busstation", "08:20", "08:38"]);
+  const val = R.mix([b579, b570, tidig, lang, gang], { searchTime: sok, startEarlier: 3 * 60000 }).map(kort);
+  assert.ok(!val.includes("08:13–08:38 575"), "7 min gång: får inte börja före söktiden");
   assert.ok(val.includes("08:14–08:32 579"), "579 kl. 08:15 ska komma med");
   assert.ok(!val.includes("08:11–08:29 570"), "bussen 08:12 går före söktiden");
-  assert.ok(!val.includes("08:05–08:40 583"), "börjar mer än 3 min före söktiden");
+  assert.ok(!val.includes("08:05–08:40 583"), "11 min gång före påstigningen");
 });
 
 // Punkt 4: minst fyra kort när det finns få olika vägar

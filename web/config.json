@@ -8,7 +8,7 @@
     }
   ],
   "alternatives": {
-    "_om": "Kandidater: flera sökprofiler körs parallellt mot OTP. Resultatet rangordnas med 'ranking' och blandas. 'färre byten' söker med 1 minuts bytesmarginal (OTP:s standard är 2), så att byten som sl.se räknar med (t.ex. pendeltåg → buss 605 i Sundbyberg) kommer med. Väljer användaren en egen bytestid gäller den. Med vald avgångstid söks startEarlierMinutes tidigare, så att en avgång precis på den valda tiden kommer med trots gången till hållplatsen; resor som stiger på före den valda tiden visas inte. Blir det färre än ranking.minRoutes olika vägar och färre än ranking.minCards kort görs en sökning till (första profilen) med fönstret fillWindow, för fler nästa avgångar.",
+    "_om": "Kandidater: flera sökprofiler körs parallellt mot OTP. Resultatet rangordnas med 'ranking' och blandas. 'färre byten' söker med 1 minuts bytesmarginal (OTP:s standard är 2), så att byten som sl.se räknar med (t.ex. pendeltåg → buss 605 i Sundbyberg) kommer med. Väljer användaren en egen bytestid gäller den. Med vald avgångstid söks startEarlierMinutes tidigare, så att en avgång precis på den valda tiden kommer med trots gången till hållplatsen. En resa får börja före den valda tiden bara om gången fram till påstigningen tar högst startEarlierMinutes; resor som stiger på före den valda tiden visas inte. Blir det färre än ranking.minRoutes olika vägar och färre än ranking.minCards kort görs en sökning till (första profilen) med fönstret fillWindow, för fler nästa avgångar.",
     "perQuery": 12,
     "searchWindow": "PT40M",
     "similarity": 0.99,

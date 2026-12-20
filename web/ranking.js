@@ -61,9 +61,10 @@
 
     /** Väljer resorna som visas bland kandidaterna från alla sökprofiler. */
     //   searchTime: vald avgångstid (ms). Resor som stiger på före den tas bort.
-    //   earliestStart: tidigaste start (ms) för resor som börjar med gång före searchTime (se startEarlierMinutes).
-    function mix(cands, { wheelchair = false, searchTime = null, earliestStart = null } = {}) {
-      if (searchTime != null) cands = cands.filter(t => boardTime(t) >= searchTime && start(t) >= (earliestStart ?? searchTime));
+    //   startEarlier: en resa får börja före searchTime bara om vägen fram till påstigningen tar högst så här
+    //   lång tid (ms), t.ex. 10 m till bussen som går precis på den valda tiden (se startEarlierMinutes).
+    function mix(cands, { wheelchair = false, searchTime = null, startEarlier = 0 } = {}) {
+      if (searchTime != null) cands = cands.filter(t => boardTime(t) >= searchTime && (start(t) >= searchTime || boardTime(t) - start(t) <= startEarlier));
       for (const t of cands) t._score = score(t, { wheelchair });
       if (RK.removeDominated !== false) cands = utanSamre(cands);
       // Rangordning = poäng + vikt × minuter till påstigning (räknat från tidigaste påstigning bland kandidaterna)

@@ -494,7 +494,7 @@ async function routesBatch(dateTime, window = null, { tidigare = false, fyll = t
     if (!cands.has(tripKey(t))) cands.set(tripKey(t), t);
   }
   const searchTime = dateTime.earliestDeparture ? ms(dateTime.earliestDeparture) : null;
-  const opt = { searchTime, earliestStart: searchTime != null ? searchTime - tidig * 60000 : null };
+  const opt = { searchTime, startEarlier: tidig * 60000 };
   let trips = mix([...cands.values()], opt);
   // Få olika vägar och få kort (glest trafikerat): en sökning till med längre fönster för nästa avgångar
   if (fyll && ALT.fillWindow && trips.length && RANK.needsMore(trips)) {
