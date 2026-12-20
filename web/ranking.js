@@ -93,10 +93,22 @@
       // i prioritetsordning: vägarna, sedan nästa avgångar; max kort, sedan i tidsordning
       const pick = new Map();
       for (const t of [...routes, ...next]) if (pick.size < RK.max) pick.set(tripKey(t), t);
+      // Få olika vägar (färre än minRoutes): fyll på med nästa avgångar upp till minCards kort,
+      // först på den bästa vägen, sedan på de andra valda vägarna (i tidsordning)
+      if (fewRoutes([...pick.values()])) {
+        const valda = new Set([...pick.values()].map(routeSig));
+        const fler = cands.filter(t => !pick.has(tripKey(t)) && valda.has(routeSig(t)))
+          .sort((a, b) => (routeSig(b) === routeSig(top)) - (routeSig(a) === routeSig(top)) || start(a) - start(b));
+        for (const t of fler) { if (pick.size >= (RK.minCards ?? 4)) break; pick.set(tripKey(t), t); }
+      }
       return [...pick.values()].sort((a, b) => start(a) - start(b) || end(a) - end(b));
     }
 
-    return { RK, transferMin, score, mix };
+    /** Få olika vägar och färre än minCards kort: då fylls listan på (och app.js söker längre fram). */
+    const fewRoutes = list => new Set(list.map(routeSig)).size < (RK.minRoutes ?? 3);
+    const needsMore = list => fewRoutes(list) && list.length < (RK.minCards ?? 4);
+
+    return { RK, transferMin, score, mix, needsMore };
   }
 
   const api = { create, merge, modeGroup, routeSig, tripKey, transfers, realTime };

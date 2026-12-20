@@ -80,3 +80,23 @@ test("avgång på söktiden kommer med när resan börjar med kort gång före s
   assert.ok(!val.includes("08:11–08:29 570"), "bussen 08:12 går före söktiden");
   assert.ok(!val.includes("08:05–08:40 583"), "börjar mer än 3 min före söktiden");
 });
+
+// Punkt 4: minst fyra kort när det finns få olika vägar
+test("få olika vägar: fyll på med nästa avgångar upp till minCards", () => {
+  const t = ["08:19", "08:24", "08:29", "08:34", "08:39", "08:44"].map(s => {
+    const [h, m] = s.split(":").map(Number); const e = `${String(h).padStart(2, "0")}:${String(m + 7).padStart(2, "0")}`;
+    return resa(["SUBWAY", "14", "Västertorp", "Liljeholmen", s, e]);
+  });
+  const val = R.mix(t);
+  assert.equal(val.length, config.ranking.minCards);
+  assert.deepEqual(val.map(kort), ["08:19–08:26 14", "08:24–08:31 14", "08:29–08:36 14", "08:34–08:41 14"]);
+  assert.equal(R.needsMore(R.mix(t.slice(0, 3))), true);
+  assert.equal(R.needsMore(val), false);
+});
+test("många olika vägar: ingen påfyllning", () => {
+  const vag = (linje, a, b, s, e) => resa(["BUS", linje, a, b, s, e]);
+  const t = [vag("1", "A", "B", "08:20", "08:40"), vag("2", "C", "B", "08:21", "08:41"), vag("3", "D", "B", "08:22", "08:42"),
+    vag("1", "A", "B", "08:30", "08:50"), vag("1", "A", "B", "08:40", "09:00"), vag("1", "A", "B", "08:50", "09:10")];
+  assert.equal(R.needsMore(R.mix(t)), false);
+  assert.ok(!R.mix(t).map(kort).includes("08:50–09:10 1"));
+});

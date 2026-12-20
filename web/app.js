@@ -464,7 +464,7 @@ const score = t => RANK.score(t, { wheelchair: !!state.f?.wheelchair });
 const mix = (cands, o = {}) => RANK.mix(cands, { wheelchair: !!state.f?.wheelchair, ...o });
 // tidigare: vald avgångstid – sök startEarlierMinutes tidigare, så att en avgång precis på den valda tiden
 // kommer med trots gången till hållplatsen (OTP börjar gå vid söktiden). Resor som stiger på före tas bort i mix().
-async function routesBatch(dateTime, window = null, { tidigare = false } = {}) {
+async function routesBatch(dateTime, window = null, { tidigare = false, fyll = true } = {}) {
   const tidig = tidigare && dateTime.earliestDeparture ? (ALT.startEarlierMinutes ?? 0) : 0;
   const fraga = tidig ? { earliestDeparture: isoPlus(dateTime.earliestDeparture, -tidig) } : dateTime;
   const base = variables({ ...state, f: { ...state.f, dateTime: fraga } });
@@ -494,7 +494,16 @@ async function routesBatch(dateTime, window = null, { tidigare = false } = {}) {
     if (!cands.has(tripKey(t))) cands.set(tripKey(t), t);
   }
   const searchTime = dateTime.earliestDeparture ? ms(dateTime.earliestDeparture) : null;
-  return { trips: mix([...cands.values()], { searchTime, earliestStart: searchTime != null ? searchTime - tidig * 60000 : null }), errors: ok.flatMap(r => r.routingErrors) };
+  const opt = { searchTime, earliestStart: searchTime != null ? searchTime - tidig * 60000 : null };
+  let trips = mix([...cands.values()], opt);
+  // Få olika vägar och få kort (glest trafikerat): en sökning till med längre fönster för nästa avgångar
+  if (fyll && ALT.fillWindow && trips.length && RANK.needsMore(trips)) {
+    const fler = await gql(QUERY, { ...profileVars(ALT.profiles?.[0] || { prefs: {} }), searchWindow: ALT.fillWindow })
+      .then(d => d.planConnection.edges.map(e => e.node)).catch(() => []);
+    for (const t of fler) if (!(t.systemNotices || []).length && !cands.has(tripKey(t))) cands.set(tripKey(t), t);
+    trips = mix([...cands.values()], opt);
+  }
+  return { trips, errors: ok.flatMap(r => r.routingErrors) };
 }
 async function runRoutes({ scroll }) {
   $("results").hidden = false; $("ws").classList.add("har-resultat"); if (mobil.matches) karta.oppen = false; kartlage();
