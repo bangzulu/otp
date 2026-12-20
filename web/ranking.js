@@ -1,0 +1,86 @@
+// Rangordning och blandning av resor i läget "Olika vägar" (som Google). Ingen DOM: används av app.js i
+// webbläsaren (window.Ranking) och av enhetstesterna i Node (require). Viktningen kommer från config.json → ranking.
+//
+// Poäng (minuter, lägre är bättre): restid per delsträcka × vikt per trafikslag, gång × walkWeight, väntan vid
+// byten × waitWeight och ett bytesstraff per par av trafikslag (transferMinutes). Rangordning = poäng +
+// departureDelayWeight × minuter till påstigning. Blandning: se mix().
+(function (root) {
+  "use strict";
+  const isObj = o => o && typeof o === "object" && !Array.isArray(o);
+  const merge = (a, b) => { const o = { ...a }; for (const [k, v] of Object.entries(b || {})) o[k] = isObj(v) && isObj(o[k]) ? merge(o[k], v) : v; return o; };
+  const modeGroup = m => ({ MONORAIL: "RAIL", COACH: "BUS", TROLLEYBUS: "BUS" }[m] || m);
+  const realTime = lt => lt.estimated?.time || lt.scheduledTime;
+  const ms = iso => new Date(iso).getTime();
+  const start = t => ms(realTime(t.legs[0].start));
+  const end = t => ms(realTime(t.legs.at(-1).end));
+  const boardTime = t => ms(realTime((t.legs.find(l => l.transitLeg) || t.legs[0]).start));
+  const transfers = t => Math.max(0, t.legs.filter(l => l.transitLeg).length - 1);
+  // En "väg" = samma sträckor med samma trafikslag (17/18/19 Alvik–Gullmarsplan är samma väg; nästa avgångar)
+  const routeSig = t => t.legs.filter(l => l.transitLeg).map(l => `${modeGroup(l.mode)}:${l.from.name}>${l.to.name}`).join("+") || "gång";
+  const tripKey = t => t.legs.map(l => `${l.mode}${l.route?.shortName ?? ""}@${l.start.scheduledTime}`).join("|");
+
+  const DEFAULTS = { modeWeight: {}, walkWeight: 1.3, waitWeight: 1, transferMinutes: { default: 6 },
+    routeSlackMinutes: 12, maxRoutes: 5, nextDepartures: 2, max: 8 };
+
+  function create(cfg) {
+    const RK = merge(DEFAULTS, cfg);
+
+    function transferMin(a, b) {
+      const [x, y] = [modeGroup(a), modeGroup(b)].sort();
+      const T = RK.transferMinutes;
+      if (T[`${x}-${y}`] != null) return T[`${x}-${y}`];
+      if ((x === "BUS") !== (y === "BUS") && T["BUS-*"] != null) return T["BUS-*"];
+      return T.default ?? 6;
+    }
+
+    /** Poäng i minuter, lägre är bättre. Väntan före första påstigningen räknas inte. */
+    function score(t, { wheelchair = false } = {}) {
+      let sc = 0, prevTransit = null, prevEnd = null;
+      // Stegfritt: gång/rullning väger mer, så att byte med hiss slår en lång promenad
+      const walkWeight = wheelchair ? (RK.stegfrittWalkWeight ?? 3) : RK.walkWeight;
+      for (const l of t.legs) {
+        const s = ms(realTime(l.start)), e = ms(realTime(l.end)), min = (e - s) / 60000;
+        if (prevTransit && prevEnd != null && s > prevEnd)
+          sc += (s - prevEnd) / 60000 * RK.waitWeight;     // väntan vid byten (inte före första påstigningen)
+        if (l.transitLeg) {
+          sc += min * (RK.modeWeight[modeGroup(l.mode)] ?? 1);
+          if (prevTransit) sc += transferMin(prevTransit.mode, l.mode);
+          prevTransit = l;
+        } else sc += min * walkWeight;
+        prevEnd = e;
+      }
+      return Math.round(sc * 10) / 10;
+    }
+
+    /** Väljer resorna som visas bland kandidaterna från alla sökprofiler. */
+    function mix(cands, { wheelchair = false } = {}) {
+      for (const t of cands) t._score = score(t, { wheelchair });
+      // Rangordning = poäng + vikt × minuter till påstigning (räknat från tidigaste påstigning bland kandidaterna)
+      const t0 = Math.min(...cands.map(boardTime));
+      for (const t of cands) t._rank = t._score + (RK.departureDelayWeight ?? 0.5) * (boardTime(t) - t0) / 60000;
+      const bySig = new Map();
+      for (const t of cands) { const k = routeSig(t); (bySig.get(k) || bySig.set(k, []).get(k)).push(t); }
+      // bästa avgång per väg = lägst poäng, sedan tidigast ankomst
+      const best = [...bySig.values()].map(ts => ts.sort((a, b) => a._rank - b._rank)[0])
+        .sort((a, b) => a._rank - b._rank);
+      if (!best.length) return [];
+      const top = best[0];
+      // Alla vägar inom marginalen, och minst minRoutes vägar om de finns inom den större marginalen
+      let routes = best.filter(t => t._rank <= top._rank + RK.routeSlackMinutes);
+      if (routes.length < (RK.minRoutes ?? 3))
+        routes = best.filter(t => t._rank <= top._rank + (RK.routeSlackMaxMinutes ?? 25)).slice(0, RK.minRoutes ?? 3);
+      routes = routes.slice(0, RK.maxRoutes);
+      const pick = new Map(routes.map(t => [tripKey(t), t]));
+      const next = bySig.get(routeSig(top)).filter(t => start(t) > start(top))
+        .sort((a, b) => start(a) - start(b)).slice(0, RK.nextDepartures);
+      for (const t of next) pick.set(tripKey(t), t);
+      return [...pick.values()].sort((a, b) => start(a) - start(b) || end(a) - end(b)).slice(0, RK.max);
+    }
+
+    return { RK, transferMin, score, mix };
+  }
+
+  const api = { create, merge, modeGroup, routeSig, tripKey, transfers, realTime };
+  if (typeof module === "object" && module.exports) module.exports = api;
+  else root.Ranking = api;
+})(typeof self !== "undefined" ? self : this);

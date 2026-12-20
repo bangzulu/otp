@@ -17,7 +17,7 @@ RT          ?= 1
 WORK := $(CURDIR)/work
 VENV := $(CURDIR)/.venv
 
-.PHONY: all data graph check-graph router serve web smoke image run-image pull run-ghcr clean print-%
+.PHONY: all data graph check-graph router serve web test smoke image run-image pull run-ghcr clean print-%
 
 all: data graph
 
@@ -68,6 +68,10 @@ serve: check-graph router
 ## Resesöket (SL-stil) på http://localhost:$(WEB_PORT) – kör make serve i ett annat fönster
 web:
 	OTP_URL=http://localhost:$(PORT) WEB_PORT=$(WEB_PORT) python3 web/serve.py
+
+## Enhetstester för rangordningen i resesöket (web/ranking.js), kräver Node 20+
+test:
+	node --test test/
 
 ## Röktest (utan realtid). SMOKE_IMAGE=<image> testar en färdig image i stället för work/
 smoke:

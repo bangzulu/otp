@@ -427,7 +427,7 @@ async function run({ scroll = false } = {}) {
   }
 }
 
-const tripKey = t => t.legs.map(l => `${l.mode}${l.route?.shortName ?? ""}@${l.start.scheduledTime}`).join("|");
+const tripKey = Ranking.tripKey;
 async function more(dir) {
   if (ALT) return moreRoutes(dir);
   const btn = $(dir === "earlier" ? "earlier" : "later");
@@ -454,60 +454,14 @@ const isObj = o => o && typeof o === "object" && !Array.isArray(o);
 const merge = (a, b) => { const o = { ...a }; for (const [k, v] of Object.entries(b || {})) o[k] = isObj(v) && isObj(o[k]) ? merge(o[k], v) : v; return o; };
 const modeGroup = m => ({ MONORAIL: "RAIL", COACH: "BUS", TROLLEYBUS: "BUS" }[m] || m);
 // En "väg" = samma sträckor med samma trafikslag (17/18/19 Alvik–Gullmarsplan är samma väg; nästa avgångar)
-const routeSig = t => t.legs.filter(l => l.transitLeg).map(l => `${modeGroup(l.mode)}:${l.from.name}>${l.to.name}`).join("+") || "gång";
-const RK = merge({ modeWeight: {}, walkWeight: 1.3, waitWeight: 1, transferMinutes: { default: 6 },
-  routeSlackMinutes: 12, maxRoutes: 5, nextDepartures: 2, max: 8 }, cfg.ranking);
+const routeSig = Ranking.routeSig;
+// Poäng och blandning ligger i ranking.js (testas utan DOM: npm test / node --test test/)
+const RANK = Ranking.create(cfg.ranking);
+const RK = RANK.RK;
 const ms = iso => new Date(iso).getTime();
-function transferMin(a, b) {
-  const [x, y] = [modeGroup(a), modeGroup(b)].sort();
-  const T = RK.transferMinutes;
-  if (T[`${x}-${y}`] != null) return T[`${x}-${y}`];
-  if ((x === "BUS") !== (y === "BUS") && T["BUS-*"] != null) return T["BUS-*"];
-  return T.default ?? 6;
-}
-/** Poäng i minuter, lägre är bättre. Väntan före första påstigningen räknas inte. */
-function score(t) {
-  let sc = 0, prevTransit = null, prevEnd = null;
-  // Stegfritt: gång/rullning väger mer, så att byte med hiss slår en lång promenad
-  const walkWeight = state.f?.wheelchair ? (RK.stegfrittWalkWeight ?? 3) : RK.walkWeight;
-  for (const l of t.legs) {
-    const start = ms(realTime(l.start)), end = ms(realTime(l.end)), min = (end - start) / 60000;
-    if (prevTransit && prevEnd != null && start > prevEnd)
-      sc += (start - prevEnd) / 60000 * RK.waitWeight;     // väntan vid byten (inte före första påstigningen)
-    if (l.transitLeg) {
-      sc += min * (RK.modeWeight[modeGroup(l.mode)] ?? 1);
-      if (prevTransit) sc += transferMin(prevTransit.mode, l.mode);
-      prevTransit = l;
-    } else sc += min * walkWeight;
-    prevEnd = end;
-  }
-  return Math.round(sc * 10) / 10;
-}
-const boardTime = t => ms(realTime((t.legs.find(l => l.transitLeg) || t.legs[0]).start));
-function mix(cands) {
-  for (const t of cands) t._score = score(t);
-  // Rangordning = poäng + vikt × minuter till påstigning (räknat från tidigaste påstigning bland kandidaterna)
-  const t0 = Math.min(...cands.map(boardTime));
-  for (const t of cands) t._rank = t._score + (RK.departureDelayWeight ?? 0.5) * (boardTime(t) - t0) / 60000;
-  const bySig = new Map();
-  for (const t of cands) { const k = routeSig(t); (bySig.get(k) || bySig.set(k, []).get(k)).push(t); }
-  // bästa avgång per väg = lägst poäng, sedan tidigast ankomst
-  const best = [...bySig.values()].map(ts => ts.sort((a, b) => a._rank - b._rank)[0])
-    .sort((a, b) => a._rank - b._rank);
-  if (!best.length) return [];
-  const top = best[0];
-  // Alla vägar inom marginalen, och minst minRoutes vägar om de finns inom den större marginalen
-  let routes = best.filter(t => t._rank <= top._rank + RK.routeSlackMinutes);
-  if (routes.length < (RK.minRoutes ?? 3))
-    routes = best.filter(t => t._rank <= top._rank + (RK.routeSlackMaxMinutes ?? 25)).slice(0, RK.minRoutes ?? 3);
-  routes = routes.slice(0, RK.maxRoutes);
-  const pick = new Map(routes.map(t => [tripKey(t), t]));
-  const next = bySig.get(routeSig(top)).filter(t => ms(realTime(t.legs[0].start)) > ms(realTime(top.legs[0].start)))
-    .sort((a, b) => ms(realTime(a.legs[0].start)) - ms(realTime(b.legs[0].start))).slice(0, RK.nextDepartures);
-  for (const t of next) pick.set(tripKey(t), t);
-  return [...pick.values()].sort((a, b) => ms(realTime(a.legs[0].start)) - ms(realTime(b.legs[0].start))
-    || ms(realTime(a.legs.at(-1).end)) - ms(realTime(b.legs.at(-1).end))).slice(0, RK.max);
-}
+const transferMin = RANK.transferMin;
+const score = t => RANK.score(t, { wheelchair: !!state.f?.wheelchair });
+const mix = cands => RANK.mix(cands, { wheelchair: !!state.f?.wheelchair });
 async function routesBatch(dateTime, window = null) {
   const base = variables({ ...state, f: { ...state.f, dateTime } });
   delete base.after; delete base.before; delete base.last;
