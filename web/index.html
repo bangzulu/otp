@@ -37,10 +37,10 @@
       <legend>När vill du åka?</legend>
       <div class="radios">
         <label class="radio"><input type="radio" name="when" value="now" checked><span>Åka nu</span></label>
-        <label class="radio"><input type="radio" name="when" value="dep"><span>Avgångstid</span></label>
-        <label class="radio"><input type="radio" name="when" value="arr"><span>Ankomsttid</span></label>
+        <label class="radio"><input type="radio" name="when" value="tid"><span>Ange tid</span></label>
       </div>
       <div class="datetime" id="datetime" hidden>
+        <div class="field small"><label for="tidtyp">Tiden gäller</label><select id="tidtyp"><option value="dep">Avgång</option><option value="arr">Ankomst</option></select></div>
         <div class="field small"><label for="date">Datum</label><input type="date" id="date"></div>
         <div class="field small"><label for="time">Tid</label><input type="time" id="time" step="60"></div>
       </div>

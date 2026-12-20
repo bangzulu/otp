@@ -264,7 +264,8 @@ $("swap").addEventListener("click", () => {
   from.updateClear(); to.updateClear();
 });
 
-const whenVal = () => document.querySelector("input[name=when]:checked").value;
+// ”Åka nu” eller ”Ange tid”; med angiven tid väljer man om den gäller avgång eller ankomst
+const whenVal = () => document.querySelector("input[name=when]:checked").value === "now" ? "now" : $("tidtyp").value;
 for (const r of document.querySelectorAll("input[name=when]")) r.addEventListener("change", () => {
   $("datetime").hidden = whenVal() === "now";
   if (!$("date").value) { const n = nowParts(); $("date").value = n.date; $("time").value = n.time; }
@@ -2044,7 +2045,7 @@ function syncUrl() {
   if (b) to.set(b);
   if (v) via.set(v);
   if (p.get("when")) {
-    document.querySelector(`input[name=when][value=${p.get("when")}]`)?.click();
+    if (p.get("when") !== "now") { $("tidtyp").value = p.get("when") === "arr" ? "arr" : "dep"; document.querySelector("input[name=when][value=tid]").click(); }
     if (p.get("date")) $("date").value = p.get("date");
     if (p.get("time")) $("time").value = p.get("time");
   }
