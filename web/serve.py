@@ -229,8 +229,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         elif self.path.startswith("/api/vader"):
             self.svara(*tjanster.vader(urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)))
         elif self.path == "/api/push/nyckel":
-            k = tjanster.vapid_public()
-            self.svara(200 if k else 503, {"nyckel": k})
+            self.svara(200, {"nyckel": tjanster.vapid_public(), "epost": tjanster.epost_finns()})
         elif self.path.startswith("/api/dela/"):
             self.svara(*tjanster.dela_hamta(self.path[10:].split("?")[0]))
         else:
@@ -265,10 +264,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if body is None:
             self.svara(400, {"fel": "ogiltig JSON"})
         elif f:
-            if p.startswith("/api/push/") and not tjanster.vapid_public():
-                self.svara(503, {"fel": "aviseringar finns inte på den här servern"})
-            else:
-                self.svara(*f(body))
+            self.svara(*f(body))
         else:
             self.svara(*tjanster.dela_uppdatera(p[10:], body))
         return True

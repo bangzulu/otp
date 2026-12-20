@@ -72,6 +72,8 @@ jobs:
         env:
           CARTO_KEY: ${{ secrets.CARTO || secrets.CARTO_KEY }}
           VAPID: ${{ secrets.VAPID }}
+          SMTP_URL: ${{ secrets.SMTP }}
+          MAIL_FROM: ${{ secrets.MAIL_FROM }}
           VIDAREKOPPLA: "true"
         run: |
           appar="resesok"; [ "$VIDAREKOPPLA" = "true" ] || appar="resesok sl-resesok"
@@ -80,6 +82,9 @@ jobs:
             if [ -n "$CARTO_KEY" ]; then flyctl secrets set CARTO_KEY="$CARTO_KEY" -a $a --stage; fi
             # Nyckel för aviseringar (Web Push/VAPID). Utan den skapas en tillfällig vid varje start.
             if [ -n "$VAPID" ]; then flyctl secrets set VAPID="$VAPID" -a $a --stage; fi
+            # Aviseringar via e-post (valfritt): SMTP = smtps://användare:lösenord@värd:465, MAIL_FROM = avsändare
+            if [ -n "$SMTP_URL" ]; then flyctl secrets set SMTP_URL="$SMTP_URL" -a $a --stage; fi
+            if [ -n "$MAIL_FROM" ]; then flyctl secrets set MAIL_FROM="$MAIL_FROM" -a $a --stage; fi
             flyctl deploy . --config deploy/fly/resesok.fly.toml --dockerfile docker/resesok.Dockerfile --app $a --remote-only --ha=false
             flyctl ips list -a $a --json | grep -q '"v4"\|shared_v4' || flyctl ips allocate-v4 --shared -a $a
             flyctl ips list -a $a --json | grep -q '"v6"' || flyctl ips allocate-v6 -a $a

@@ -269,25 +269,42 @@ def _vakt(hall_vaken):
                     if key in w["skickat"]:
                         continue
                     w["skickat"].add(key)
-                    st = skicka(w["sub"], {"title": rubrik, "body": text, "tag": f"{w['resa'].get('id', '')}-{key}",
+                    st = skicka_till(w["sub"], {"title": rubrik, "body": text, "tag": f"{w['resa'].get('id', '')}-{key}",
                                            "url": w["resa"].get("url", "")})
                     if st in (404, 410):        # prenumerationen finns inte längre: ta bort alla dess resor
                         with _lock:
-                            for k in [k for k in _bevak if k.startswith(w["sub"]["endpoint"] + "|")]:
+                            for k in [k for k in _bevak if k.startswith(_adress(w["sub"]) + "|")]:
                                 _bevak.pop(k, None)
                         break
             except Exception as e:  # noqa: BLE001
                 print(f"Bevakning: {e}", flush=True)
 
 
+def _adress(sub):
+    """Kanalens adress: push-endpoint eller mailto:adress."""
+    return f"mailto:{sub['epost'].lower()}" if sub.get("epost") else sub.get("endpoint", "")
+
+
 def _nyckel(sub, resa_id):
-    return f"{sub.get('endpoint', '')}|{resa_id or ''}"
+    return f"{_adress(sub)}|{resa_id or ''}"
+
+
+def _giltig(sub):
+    if sub.get("epost"):
+        return bool(EPOST_RE.match(sub["epost"])) and epost_finns()
+    return bool(sub.get("endpoint") and (sub.get("keys") or {}).get("p256dh") and VAPID)
+
+
+def skicka_till(sub, data):
+    if sub.get("epost"):
+        return skicka_epost(sub["epost"], data)
+    return skicka(sub, data)
 
 
 def bevaka(body):
     sub, resa = body.get("sub") or {}, body.get("resa") or {}
-    if not sub.get("endpoint") or not (sub.get("keys") or {}).get("p256dh") or not resa.get("legs"):
-        return 400, {"fel": "sub och resa krävs"}
+    if not _giltig(sub) or not resa.get("legs"):
+        return 400, {"fel": "Ogiltig e-postadress, eller aviseringar finns inte på servern" if sub.get("epost") else "sub och resa krävs"}
     try:
         slut = max(int(l["end"]) for l in resa["legs"]) + 15 * 60000
     except (KeyError, TypeError, ValueError):
@@ -309,9 +326,58 @@ def avbevaka(body):
 
 def testa(body):
     sub = body.get("sub") or {}
-    st = skicka(sub, {"title": "Aviseringar är på", "body": "Du får besked när det är dags att gå, när fordonet närmar sig och när du ska kliva av.",
+    if not _giltig(sub):
+        return 400, {"fel": "ogiltig mottagare"}
+    st = skicka_till(sub, {"title": "Aviseringar är på", "body": "Du får besked när det är dags att gå, när fordonet närmar sig och när du ska kliva av.",
                       "tag": "test"})
     return (200 if 200 <= st < 300 else 502), {"status": st}
+
+
+# ---------------- E-post (SMTP) ----------------
+# SMTP_URL: smtps://användare:lösenord@värd:465 eller smtp://…:587 (STARTTLS). MAIL_FROM: avsändare (annars användaren).
+# Adresserna finns bara i minnet så länge resan bevakas och skrivs aldrig till loggen.
+import re as _re
+import smtplib
+from email.message import EmailMessage
+
+EPOST_RE = _re.compile(r"^[^@\s<>,;]{1,64}@[^@\s<>,;]{1,190}\.[a-z]{2,}$", _re.I)
+SMTP_URL = os.environ.get("SMTP_URL", "").strip()
+MAIL_FROM = os.environ.get("MAIL_FROM", "").strip()
+_mail_dag = {}
+
+
+def epost_finns():
+    return bool(SMTP_URL)
+
+
+def skicka_epost(adress, data):
+    dag = time.strftime("%Y-%m-%d")
+    k = (adress.lower(), dag)
+    if _mail_dag.get(k, 0) >= 40:          # skydd mot att någon använder tjänsten för att skicka mycket post
+        return 429
+    u = urllib.parse.urlparse(SMTP_URL)
+    msg = EmailMessage()
+    msg["Subject"] = data.get("title", "Resesök")
+    msg["From"] = MAIL_FROM or urllib.parse.unquote(u.username or "")
+    msg["To"] = adress
+    text = data.get("body", "")
+    if data.get("url"):
+        text += f"\n\nÖppna resan: {data['url']}"
+    msg.set_content(text + "\n\n– Resesök (test). Du får det här för att du slog på aviseringar för en resa.")
+    try:
+        port = u.port or (465 if u.scheme == "smtps" else 587)
+        cls = smtplib.SMTP_SSL if u.scheme == "smtps" else smtplib.SMTP
+        with cls(u.hostname, port, timeout=20) as s:
+            if u.scheme != "smtps" and u.hostname not in ("localhost", "127.0.0.1"):   # lokalt test utan TLS
+                s.starttls()
+            if u.username:
+                s.login(urllib.parse.unquote(u.username), urllib.parse.unquote(u.password or ""))
+            s.send_message(msg)
+        _mail_dag[k] = _mail_dag.get(k, 0) + 1
+        return 202
+    except Exception as e:  # noqa: BLE001
+        print(f"E-post misslyckades: {type(e).__name__}", flush=True)
+        return 0
 
 
 # ---------------- Dela resa ----------------
