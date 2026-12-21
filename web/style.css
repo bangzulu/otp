@@ -327,6 +327,8 @@ header nav{display:flex;gap:32px;flex-wrap:wrap}
 /* Byten, banner, pris */
 .bytestag{display:inline-block;margin-left:10px;vertical-align:middle;padding:0 8px;border-radius:var(--r);font-size:var(--fs-small);line-height:24px;font-weight:625;background:var(--alert-bg);color:var(--text);border-left:4px solid var(--late)}
 .bytestag.miss{border-left-color:var(--notis-trafik)}
+/* fördel mot den bästa resan (Färre byten, Mindre gång, Stegfritt, Spårtrafik), se ranking.js */
+.fordeltag{display:inline-block;margin-left:10px;vertical-align:middle;padding:0 8px;border-radius:var(--r);background:var(--chip);font-size:var(--fs-small);line-height:24px;font-weight:625;color:var(--text)}
 .byte{margin:4px 0;font-size:var(--fs-small);color:var(--muted)}
 .byte.snavt,.byte.miss{color:var(--text);font-weight:625;border-left:4px solid var(--late);padding-left:8px}
 .byte.miss{border-left-color:var(--notis-trafik)}

@@ -595,7 +595,7 @@ function tripHtml(t, key) {
     <button type="button" class="head" aria-expanded="false">
       <span>
         <span class="times">${timeHtml(first.start)}<span class="arrow" aria-hidden="true">→</span>${timeHtml(last.end)}</span>
-        ${t._kombi ? `<span class="kombitag">${STREET[t._kombi].tag}</span>` : ""}${bf ? `<span class="bytestag ${bf[0]}">${bf[1]}</span>` : ""}
+        ${t._kombi ? `<span class="kombitag">${STREET[t._kombi].tag}</span>` : ""}${bf ? `<span class="bytestag ${bf[0]}">${bf[1]}</span>` : ""}${t._fordel && !t._kombi ? `<span class="fordeltag">${t._fordel}</span>` : ""}
         <span class="route" style="display:block">${esc(fromName)} → ${esc(toName)}</span>
         <span class="legs">${legsRow}${flag ? `<span class="alertflag ${flag[0]}" title="${flag[1]}">${MSG_ICON[flag[0]] || INFO_SVG}<span class="sr">${flag[1]}</span></span>` : ""}</span>
         ${(t.systemNotices || []).map(n => `<span class="notice" title="${esc(n.text || "")}">Bortfiltrerad: ${esc(n.tag)}</span>`).join("")}
