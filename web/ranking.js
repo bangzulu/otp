@@ -15,6 +15,16 @@
   const end = t => ms(realTime(t.legs.at(-1).end));
   const boardTime = t => ms(realTime((t.legs.find(l => l.transitLeg) || t.legs[0]).start));
   const transfers = t => Math.max(0, t.legs.filter(l => l.transitLeg).length - 1);
+  // längsta väntan vid ett byte (minuter): tid mellan två fordon minus gången däremellan
+  const transferWaitMin = t => {
+    let max = 0, prevEnd = null, walk = 0;
+    for (const l of t.legs) {
+      if (!l.transitLeg) { if (prevEnd != null) walk += ms(realTime(l.end)) - ms(realTime(l.start)); continue; }
+      if (prevEnd != null) max = Math.max(max, (ms(realTime(l.start)) - prevEnd - walk) / 60000);
+      prevEnd = ms(realTime(l.end)); walk = 0;
+    }
+    return max;
+  };
   const walkMin = t => t.legs.filter(l => !l.transitLeg).reduce((s, l) => s + (ms(realTime(l.end)) - ms(realTime(l.start))), 0) / 60000;
   // En "väg" = samma sträckor med samma trafikslag (17/18/19 Alvik–Gullmarsplan är samma väg; nästa avgångar)
   const routeSig = t => t.legs.filter(l => l.transitLeg).map(l => `${modeGroup(l.mode)}:${l.from.name}>${l.to.name}`).join("+") || "gång";
@@ -145,7 +155,7 @@
     return { RK, transferMin, score, mix, needsMore, needsMin, fordel, stegfri };
   }
 
-  const api = { create, merge, modeGroup, routeSig, tripKey, transfers, walkMin, realTime };
+  const api = { create, merge, modeGroup, routeSig, tripKey, transfers, walkMin, transferWaitMin, realTime };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.Ranking = api;
 })(typeof self !== "undefined" ? self : this);

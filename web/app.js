@@ -507,6 +507,18 @@ async function routesBatch(dateTime, window = null, { tidigare = false, fyll = t
   };
   if (fyll && RK.fillWindow && trips.length && RANK.needsMore(trips)) await fyllPa(RK.fillWindow);
   if (fyll && RK.sparseFillWindow && trips.length && RANK.needsMin(trips)) await fyllPa(RK.sparseFillWindow);
+  // Lång väntan vid ett byte (gles trafik, t.ex. båten till Sandhamn): sök bakåt från ankomsten efter den senaste
+  // avgången som hinner fram lika tidigt, så att man inte ger sig av i onödan tidigt bara för att passa sökfönstret.
+  // Den tidigare resan är då sämre på alla sätt och tas bort i mix().
+  const lang = RK.longWaitMinutes && fyll && searchTime != null
+    ? [...new Set(trips.filter(t => Ranking.transferWaitMin(t) >= RK.longWaitMinutes).map(t => realTime(t.legs.at(-1).end)))].slice(0, 2) : [];
+  if (lang.length) {
+    const svar = await Promise.all(lang.map(iso => gql(QUERY, { ...profileVars(ALT.profiles?.[0] || { prefs: {} }),
+      dateTime: { latestArrival: iso }, searchWindow: RK.latestWindow || "PT2H", first: 6 })
+      .then(d => d.planConnection.edges.map(e => e.node)).catch(() => [])));
+    for (const t of svar.flat()) if (!(t.systemNotices || []).length && !cands.has(tripKey(t))) cands.set(tripKey(t), t);
+    trips = mix([...cands.values()], opt);
+  }
   return { trips, errors: ok.flatMap(r => r.routingErrors) };
 }
 async function runRoutes({ scroll }) {
@@ -517,7 +529,8 @@ async function runRoutes({ scroll }) {
   try {
     const tidigare = state.f.when === "dep";
     let b = await routesBatch(state.f.dateTime, null, { tidigare });
-    if (!b.trips.length) b = await routesBatch(state.f.dateTime, "PT4H", { tidigare });   // glest trafikerat (kväll, landsbygd): sök längre fram
+    // glest trafikerat (kväll, landsbygd, skärgård i vinterturlista): sök längre fram, först 4 och sedan 24 timmar
+    for (const w of ALT.emptyWindows || ["PT4H", "PT24H"]) { if (b.trips.length) break; b = await routesBatch(state.f.dateTime, w, { tidigare }); }
     state.trips = b.trips; state.errors = b.errors; state.page = null;
     $("list").style.opacity = "";
     render();

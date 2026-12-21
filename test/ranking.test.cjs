@@ -177,3 +177,14 @@ test("stegfritt: trappor i bästa resan ger etikett på den stegfria", () => {
   assert.equal(R.fordel(hiss, trappa), "Stegfritt");
   assert.equal(R.fordel(trappa, hiss), null);
 });
+
+// Gles trafik (Sandhamn): lång väntan vid byte, och en senare avgång som är framme lika tidigt
+test("väntan vid byte räknas utan gången däremellan", () => {
+  const t = resa(["BUS", "433", "Slussen", "Stavsnäs", "11:36", "12:40"], ["gå", "12:40", "12:45"], ["FERRY", "16", "Stavsnäs", "Sandhamn", "15:00", "15:45"]);
+  assert.equal(Ranking.transferWaitMin(t), 135);
+});
+test("tidig avgång med lång väntan tas bort när en senare är framme lika tidigt", () => {
+  const tidig = resa(["BUS", "433", "Slussen", "Stavsnäs", "11:36", "12:40"], ["FERRY", "16", "Stavsnäs", "Sandhamn", "15:00", "15:45"]);
+  const sen = resa(["BUS", "434", "Slussen", "Stavsnäs", "13:20", "14:40"], ["FERRY", "16", "Stavsnäs", "Sandhamn", "15:00", "15:45"]);
+  assert.deepEqual(R.mix([tidig, sen]).map(kort), ["13:20–15:45 434>16"]);
+});
