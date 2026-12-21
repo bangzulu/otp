@@ -21,7 +21,7 @@
   const tripKey = t => t.legs.map(l => `${l.mode}${l.route?.shortName ?? ""}@${l.start.scheduledTime}`).join("|");
 
   const DEFAULTS = { modeWeight: {}, walkWeight: 1.3, waitWeight: 1, transferMinutes: { default: 6 },
-    routeSlackMinutes: 12, maxRoutes: 5, nextDepartures: 2, max: 8 };
+    routeSlackMinutes: 12, maxRoutes: 4, targetCards: 5, minCards: 4, fillerSlowMinutes: 15, max: 8 };
 
   function create(cfg) {
     const RK = merge(DEFAULTS, cfg);
@@ -62,64 +62,75 @@
     /** Tar bort resor som är sämre på alla sätt än en annan. Nästa avgångar (går senare, framme senare) påverkas inte. */
     const utanSamre = cands => cands.filter((t, i) => !cands.some((o, j) => j !== i && battre(o, t, i, j)));
 
+    // ---- fördelar mot den bästa resan (etiketter på alternativa kort) ----
+    const SPAR = new Set(["SUBWAY", "RAIL", "TRAM"]);
+    const transitModes = t => t.legs.filter(l => l.transitLeg).map(l => modeGroup(l.mode));
+    // stegfri: inga trappor eller rulltrappor och ingen entré som inte går med rullstol (enligt OTP:s gångsteg)
+    const stegfri = t => !t.legs.some(l => (l.steps || []).some(st => {
+      const f = st.feature || {};
+      return f.__typename === "StairsUse" || f.__typename === "EscalatorUse" || (f.__typename === "Entrance" && f.wheelchairAccessible === "NOT_POSSIBLE");
+    }));
+    const LESS_WALK = () => RK.lessWalkShare ?? 0.3;
+    /** Den tydligaste fördelen t har mot den bästa resan, eller null. */
+    function fordel(t, top) {
+      if (transfers(t) < transfers(top)) return "Färre byten";
+      const wt = walkMin(t), wb = walkMin(top);
+      // mindre gång räknas inte som fördel om den kostar mer än ett byte till
+      if (wb - wt >= (RK.lessWalkMinMinutes ?? 3) && wt <= wb * (1 - LESS_WALK()) && transfers(t) <= transfers(top) + 1) return "Mindre gång";
+      if (stegfri(t) && !stegfri(top)) return "Stegfritt";
+      const mt = transitModes(t), mb = transitModes(top);
+      if (mt.length && mt.every(m => SPAR.has(m)) && mb.includes("BUS")) return "Spårtrafik";
+      return null;
+    }
+
     /** Väljer resorna som visas bland kandidaterna från alla sökprofiler. */
     //   searchTime: vald avgångstid (ms). Resor som stiger på före den tas bort.
     //   startEarlier: en resa får börja före searchTime bara om vägen fram till påstigningen tar högst så här
     //   lång tid (ms), t.ex. 10 m till bussen som går precis på den valda tiden (se startEarlierMinutes).
+    // Urval: a) bästa vägen, b) högst maxRoutes − 1 andra vägar inom routeSlackMinutes eller med en tydlig
+    // fördel (inom routeSlackMaxMinutes), c) avgångar på de valda vägarna i rangordning upp till targetCards,
+    // d) inga resor som är sämre på alla sätt, e) i tidsordning.
     function mix(cands, { wheelchair = false, searchTime = null, startEarlier = 0 } = {}) {
       if (searchTime != null) cands = cands.filter(t => boardTime(t) >= searchTime && (start(t) >= searchTime || boardTime(t) - start(t) <= startEarlier));
-      for (const t of cands) t._score = score(t, { wheelchair });
+      for (const t of cands) { t._score = score(t, { wheelchair }); delete t._fordel; }
       if (RK.removeDominated !== false) cands = utanSamre(cands);
+      if (!cands.length) return [];
       // Rangordning = poäng + vikt × minuter till påstigning (räknat från tidigaste påstigning bland kandidaterna)
       const t0 = Math.min(...cands.map(boardTime));
       for (const t of cands) t._rank = t._score + (RK.departureDelayWeight ?? 0.5) * (boardTime(t) - t0) / 60000;
       const bySig = new Map();
       for (const t of cands) { const k = routeSig(t); (bySig.get(k) || bySig.set(k, []).get(k)).push(t); }
-      // bästa avgång per väg = lägst poäng, sedan tidigast ankomst
-      const best = [...bySig.values()].map(ts => ts.sort((a, b) => a._rank - b._rank)[0])
-        .sort((a, b) => a._rank - b._rank);
-      if (!best.length) return [];
+      for (const ts of bySig.values()) ts.sort((a, b) => a._rank - b._rank);
+      const best = [...bySig.values()].map(ts => ts[0]).sort((a, b) => a._rank - b._rank);
       const top = best[0];
-      // Alla vägar inom marginalen, och minst minRoutes vägar om de finns inom den större marginalen
-      let routes = best.filter(t => t._rank <= top._rank + RK.routeSlackMinutes);
-      if (routes.length < (RK.minRoutes ?? 3))
-        routes = best.filter(t => t._rank <= top._rank + (RK.routeSlackMaxMinutes ?? 25)).slice(0, RK.minRoutes ?? 3);
-      routes = routes.slice(0, RK.maxRoutes);
-      // Färre byten väger tungt: den bästa resan med minst antal byten tas alltid med (om den är inom den
-      // större marginalen), så att den inte försvinner bara för att ett buss–spår-byte straffas hårdare
-      if (RK.keepFewestTransfers !== false) {
-        const minTr = Math.min(...cands.map(transfers));
-        const f = cands.filter(t => transfers(t) === minTr).sort((a, b) => a._rank - b._rank)[0];
-        if (!routes.some(t => transfers(t) === minTr) && f._rank <= top._rank + (RK.routeSlackMaxMinutes ?? 25)) routes.push(f);
+      const target = RK.targetCards ?? 5, minCards = RK.minCards ?? 4, slow = RK.fillerSlowMinutes ?? 15;
+      const inomSlack = t => t._rank <= top._rank + RK.routeSlackMinutes && t._score <= top._score + slow;
+      // a + b: bästa vägen och högst maxRoutes − 1 andra
+      const routes = [top];
+      for (const t of best.slice(1)) {
+        if (routes.length >= (RK.maxRoutes ?? 4)) break;
+        const f = fordel(t, top);
+        if (inomSlack(t) || (f && t._rank <= top._rank + (RK.routeSlackMaxMinutes ?? 25))) { if (f) t._fordel = f; routes.push(t); }
       }
-      // Mindre gång: den bästa resan med klart mindre gång (lessWalkMinutes) än den bästa resan tas med, om den
-      // annars är skaplig: högst ett byte till och inom routeSlackMaxMinutes
-      if (RK.lessWalkMinutes != null && !routes.some(t => mindreGang(t, top))) {
-        const g = cands.filter(t => mindreGang(t, top) && transfers(t) <= transfers(top) + 1 && t._rank <= top._rank + (RK.routeSlackMaxMinutes ?? 25))
-          .sort((a, b) => a._rank - b._rank)[0];
-        if (g) routes.push(g);
-      }
-      const next = bySig.get(routeSig(top)).filter(t => start(t) > start(top))
-        .sort((a, b) => start(a) - start(b)).slice(0, RK.nextDepartures);
-      // i prioritetsordning: vägarna, sedan nästa avgångar; max kort, sedan i tidsordning
-      const pick = new Map();
-      for (const t of [...routes, ...next]) if (pick.size < RK.max) pick.set(tripKey(t), t);
-      // Få olika vägar (färre än minRoutes): fyll på med nästa avgångar upp till minCards kort,
-      // först på den bästa vägen, sedan på de andra valda vägarna (i tidsordning)
-      if (fewRoutes([...pick.values()])) {
-        const valda = new Set([...pick.values()].map(routeSig));
-        const fler = cands.filter(t => !pick.has(tripKey(t)) && valda.has(routeSig(t)))
-          .sort((a, b) => (routeSig(b) === routeSig(top)) - (routeSig(a) === routeSig(top)) || start(a) - start(b));
-        for (const t of fler) { if (pick.size >= (RK.minCards ?? 4)) break; pick.set(tripKey(t), t); }
-      }
-      return [...pick.values()].sort((a, b) => start(a) - start(b) || end(a) - end(b));
+      const pick = new Map(routes.map(t => [tripKey(t), t]));
+      // c: avgångar på de valda vägarna (senare eller tidigare än vägens bästa), i rangordning, upp till targetCards.
+      // En avgång som är mer än fillerSlowMinutes sämre än den bästa resan (poäng) blir inget kort.
+      const valda = new Set(routes.map(routeSig));
+      const fler = cands.filter(t => !pick.has(tripKey(t)) && valda.has(routeSig(t)) && t._score <= top._score + slow)
+        .sort((a, b) => a._rank - b._rank);
+      for (const t of fler) { if (pick.size >= Math.min(target, RK.max ?? 8)) break; pick.set(tripKey(t), t); }
+      // för få kort: fler vägar inom fillerSlowMinutes (utan fördel krävs bara att de inte är dåliga omvägar)
+      if (pick.size < minCards)
+        for (const t of best) { if (pick.size >= minCards) break; if (!valda.has(routeSig(t)) && t._score <= top._score + slow) pick.set(tripKey(t), t); }
+      // d: inga kort som är sämre på alla sätt än ett annat kort (samma regel som för kandidaterna)
+      const lista = RK.removeDominated !== false ? utanSamre([...pick.values()]) : [...pick.values()];
+      return lista.sort((a, b) => start(a) - start(b) || end(a) - end(b));
     }
 
-    /** Få olika vägar och färre än minCards kort: då fylls listan på (och app.js söker längre fram). */
-    const fewRoutes = list => new Set(list.map(routeSig)).size < (RK.minRoutes ?? 3);
-    const needsMore = list => fewRoutes(list) && list.length < (RK.minCards ?? 4);
+    /** Färre än minCards kort: app.js söker då en gång till med längre fönster (fillWindow). */
+    const needsMore = list => list.length < (RK.minCards ?? 4);
 
-    return { RK, transferMin, score, mix, needsMore };
+    return { RK, transferMin, score, mix, needsMore, fordel, stegfri };
   }
 
   const api = { create, merge, modeGroup, routeSig, tripKey, transfers, walkMin, realTime };

@@ -8,7 +8,7 @@
     }
   ],
   "alternatives": {
-    "_om": "Kandidater: flera sökprofiler körs parallellt mot OTP. Resultatet rangordnas med 'ranking' och blandas. 'färre byten' söker med 1 minuts bytesmarginal (OTP:s standard är 2), så att byten som sl.se räknar med (t.ex. pendeltåg → buss 605 i Sundbyberg) kommer med. Väljer användaren en egen bytestid gäller den. Med vald avgångstid söks startEarlierMinutes tidigare, så att en avgång precis på den valda tiden kommer med trots gången till hållplatsen. En resa får börja före den valda tiden bara om gången fram till påstigningen tar högst startEarlierMinutes; resor som stiger på före den valda tiden visas inte. Blir det färre än ranking.minRoutes olika vägar och färre än ranking.minCards kort görs en sökning till (första profilen) med fönstret fillWindow, för fler nästa avgångar.",
+    "_om": "Kandidater: flera sökprofiler körs parallellt mot OTP. Resultatet rangordnas med 'ranking' och blandas. 'färre byten' söker med 1 minuts bytesmarginal (OTP:s standard är 2), så att byten som sl.se räknar med (t.ex. pendeltåg → buss 605 i Sundbyberg) kommer med. Väljer användaren en egen bytestid gäller den. Med vald avgångstid söks startEarlierMinutes tidigare, så att en avgång precis på den valda tiden kommer med trots gången till hållplatsen. En resa får börja före den valda tiden bara om gången fram till påstigningen tar högst startEarlierMinutes; resor som stiger på före den valda tiden visas inte. Blir det färre än ranking.minCards kort görs en sökning till (första profilen) med fönstret ranking.fillWindow.",
     "perQuery": 12,
     "searchWindow": "PT40M",
     "similarity": 0.99,
@@ -52,11 +52,10 @@
         }
       }
     ],
-    "startEarlierMinutes": 3,
-    "fillWindow": "PT2H"
+    "startEarlierMinutes": 3
   },
   "ranking": {
-    "_om": "Poäng i minuter (lägre är bättre): restid per delsträcka × vikt (tunnelbana gynnas) + väntan vid byten + bytesstraff per par av trafikslag. Rangordning = poäng + departureDelayWeight × minuter till påstigning. Först tas resor bort som är sämre på alla sätt (removeDominated: en annan går samma tid eller senare, är framme samma tid eller tidigare och har lika många eller färre byten, och den här har inte lessWalkMinutes mindre gång). Visas: bästa olika vägar (sträckor) inom routeSlackMinutes, minst minRoutes inom routeSlackMaxMinutes, den bästa resan med minst antal byten (keepFewestTransfers) och den bästa med lessWalkMinutes mindre gång (högst ett byte till) om de är inom routeSlackMaxMinutes, + nextDepartures nästa avgångar för den bästa vägen. Färre än minRoutes olika vägar: påfyllning med nästa avgångar upp till minCards kort. Högst max kort. Koden: web/ranking.js, tester: make test.",
+    "_om": "Poäng i minuter (lägre är bättre): restid per delsträcka × vikt (tunnelbana gynnas) + väntan vid byten + bytesstraff per par av trafikslag. Rangordning = poäng + departureDelayWeight × minuter till påstigning. Först tas resor bort som är sämre på alla sätt (removeDominated: en annan går samma tid eller senare, är framme samma tid eller tidigare och har lika många eller färre byten, och den här har inte lessWalkMinutes mindre gång). Urval (mål targetCards kort, minst minCards): a) bästa vägen; b) högst maxRoutes − 1 andra vägar, var och en inom routeSlackMinutes (och högst fillerSlowMinutes sämre poäng) eller med en tydlig fördel mot bästa inom routeSlackMaxMinutes: färre byten, mindre gång (minst lessWalkShare kortare och lessWalkMinMinutes, högst ett byte till), stegfri när bästa inte är det, eller bara spårtrafik när bästa har buss. Fördelen visas som etikett på kortet; c) avgångar på de valda vägarna, tidigare eller senare, i rangordning upp till targetCards, men inga som är mer än fillerSlowMinutes sämre än bästa; d) inga kort som är sämre på alla sätt; e) i tidsordning. Högst max kort. Blir det färre än minCards kort söker app.js en gång till med searchWindow = fillWindow (glest trafikerat, kväll, helg). Koden: web/ranking.js, tester: make test.",
     "modeWeight": {
       "SUBWAY": 0.9,
       "RAIL": 0.95,
@@ -77,15 +76,17 @@
       "BUS-*": 11
     },
     "routeSlackMinutes": 12,
-    "maxRoutes": 5,
-    "nextDepartures": 2,
+    "maxRoutes": 4,
     "max": 8,
     "departureDelayWeight": 0.5,
-    "minRoutes": 3,
     "routeSlackMaxMinutes": 25,
-    "keepFewestTransfers": true,
     "removeDominated": true,
     "minCards": 4,
-    "lessWalkMinutes": 5
+    "lessWalkMinutes": 5,
+    "targetCards": 5,
+    "fillWindow": "PT90M",
+    "fillerSlowMinutes": 15,
+    "lessWalkShare": 0.3,
+    "lessWalkMinMinutes": 3
   }
 }

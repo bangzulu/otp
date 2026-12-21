@@ -27,7 +27,7 @@ test("samma väg med olika linjer räknas som en väg", () => {
 });
 
 // Punkt 1: en resa med färre byten ska inte försvinna bara för att bytet är buss–spår
-test("bästa resan med minst antal byten tas alltid med inom routeSlackMaxMinutes", () => {
+test("alternativ med färre byten tas med och får etiketten Färre byten", () => {
   // tre vägar med två byten (spår–spår, billiga byten) och en med ett byte pendeltåg → buss (dyrt byte)
   const tva = (s, a, b, c) => resa(["RAIL", "43", "Barkarby", "Stockholm City", s, a], ["SUBWAY", "14", "T-Centralen", "Tekniska högskolan", a, b],
     ["TRAM", "28", "Stockholms östra", "Täby centrum", b, c]);
@@ -35,10 +35,12 @@ test("bästa resan med minst antal byten tas alltid med inom routeSlackMaxMinute
     resa(["RAIL", "43", "Barkarby", "Karlberg", "08:21", "08:40"], ["SUBWAY", "17", "Odenplan", "Östermalmstorg", "08:42", "08:50"], ["TRAM", "27", "Stockholms östra", "Täby centrum", "08:58", "09:21"]),
     resa(["RAIL", "43", "Barkarby", "Solna", "08:22", "08:35"], ["TRAM", "30", "Solna station", "Alvik", "08:37", "08:50"], ["TRAM", "28", "Stockholms östra", "Täby centrum", "09:00", "09:22"]),
     resa(["RAIL", "43", "Barkarby", "Sundbyberg", "08:24", "08:33"], ["BUS", "605", "Sundbybergs station", "Täby centrum", "08:40", "09:23"])];
-  const utan = Ranking.create({ ...config.ranking, keepFewestTransfers: false, routeSlackMinutes: 3, minRoutes: 3 }).mix(kand.map(t => ({ ...t })));
-  assert.ok(!utan.map(kort).includes("08:24–09:23 43>605"), "förutsättning: utan regeln faller bussresan bort");
-  const med = Ranking.create({ ...config.ranking, routeSlackMinutes: 3, minRoutes: 3 }).mix(kand.map(t => ({ ...t })));
-  assert.ok(med.map(kort).includes("08:24–09:23 43>605"));
+  const R3 = Ranking.create({ ...config.ranking, routeSlackMinutes: 3 });
+  const val = R3.mix(kand.map(t => ({ ...t })));
+  const buss = val.find(t => kort(t) === "08:24–09:23 43>605");
+  assert.ok(buss, "resan med ett byte ska vara med fast den ligger utanför routeSlackMinutes");
+  assert.equal(buss._fordel, "Färre byten");
+  assert.equal(val.find(t => kort(t) === "08:20–09:20 43>14>28")._fordel, undefined, "bästa vägen har ingen etikett");
 });
 
 test("resan med minst antal byten tas inte med om den är långt sämre", () => {
@@ -97,15 +99,15 @@ test("avgång på söktiden kommer med när resan börjar med kort gång före s
 });
 
 // Punkt 4: minst fyra kort när det finns få olika vägar
-test("få olika vägar: fyll på med nästa avgångar upp till minCards", () => {
+test("få olika vägar: fyll på med nästa avgångar upp till targetCards", () => {
   const t = ["08:19", "08:24", "08:29", "08:34", "08:39", "08:44"].map(s => {
     const [h, m] = s.split(":").map(Number); const e = `${String(h).padStart(2, "0")}:${String(m + 7).padStart(2, "0")}`;
     return resa(["SUBWAY", "14", "Västertorp", "Liljeholmen", s, e]);
   });
   const val = R.mix(t);
-  assert.equal(val.length, config.ranking.minCards);
-  assert.deepEqual(val.map(kort), ["08:19–08:26 14", "08:24–08:31 14", "08:29–08:36 14", "08:34–08:41 14"]);
-  assert.equal(R.needsMore(R.mix(t.slice(0, 3))), true);
+  assert.equal(val.length, config.ranking.targetCards);
+  assert.deepEqual(val.map(kort), ["08:19–08:26 14", "08:24–08:31 14", "08:29–08:36 14", "08:34–08:41 14", "08:39–08:46 14"]);
+  assert.equal(R.needsMore(R.mix(t.slice(0, 3))), true, "tre kort: app.js söker med fillWindow");
   assert.equal(R.needsMore(val), false);
 });
 test("många olika vägar: ingen påfyllning", () => {
@@ -114,4 +116,57 @@ test("många olika vägar: ingen påfyllning", () => {
     vag("1", "A", "B", "08:30", "08:50"), vag("1", "A", "B", "08:40", "09:00"), vag("1", "A", "B", "08:50", "09:10")];
   assert.equal(R.needsMore(R.mix(t)), false);
   assert.ok(!R.mix(t).map(kort).includes("08:50–09:10 1"));
+});
+
+// Nytt urval: mål targetCards kort, minst minCards, inga dåliga omvägar
+const SOK = new Date("2027-01-12T08:15:00+01:00").getTime();
+const plus = (hhmm, min) => { const [h, m] = hhmm.split(":").map(Number), x = h * 60 + m + min; return `${String(Math.floor(x / 60)).padStart(2, "0")}:${String(x % 60).padStart(2, "0")}`; };
+test("fyller med en tidigare avgång på samma väg om den går efter söktiden (R15: 579 kl. 08:15)", () => {
+  const b = (linje, s, e) => resa(["gå", s, s, "Märsta", "Märsta station"], ["BUS", linje, "Märsta station", "Sigtuna busstation", s, e]);
+  const kand = [b("579", "08:15", "08:32"), b("570", "08:26", "08:44"), b("579", "08:44", "09:02"), b("570", "08:56", "09:13"),
+    b("579", "09:14", "09:32"), b("570", "08:10", "08:28")];
+  const val = R.mix(kand, { searchTime: SOK, startEarlier: 180000 }).map(kort);
+  assert.ok(val.includes("08:15–08:32 579"));
+  assert.ok(!val.includes("08:10–08:28 570"), "går före söktiden");
+  assert.equal(val.length, 5);
+});
+test("ingen utfyllnad med dålig omväg", () => {
+  const snabb = ["08:20", "08:30", "08:40"].map(s => resa(["SUBWAY", "13", "A", "B", s, plus(s, 15)]));
+  const omvag = resa(["BUS", "1", "A", "C", "08:21", "08:50"], ["BUS", "2", "C", "B", "08:52", "09:20"]);
+  const val = R.mix([...snabb, omvag]);
+  assert.ok(!val.map(kort).includes("08:21–09:20 1>2"), "omvägen är mer än fillerSlowMinutes sämre och har ingen fördel");
+  assert.equal(val.length, 3, "bara de bra avgångarna");
+  assert.equal(R.needsMore(val), true, "app.js söker då med fillWindow");
+});
+test("dominerat kort tas bort (R16: gå till Karlsbodavägen 08:19–09:20)", () => {
+  const gang = resa(["gå", "08:19", "08:39", "Bromma flygplats", "Karlsbodavägen"], ["TRAM", "30", "Karlsbodavägen", "Sickla kaj", "08:39", "09:20"]);
+  const sparv = ["08:27", "08:42", "08:57"].map(s => resa(["gå", s, s, "Bromma flygplats", "Alvik"], ["TRAM", "30", "Alvik", "Sickla kaj", s, plus(s, 38)]));
+  const val = R.mix([gang, ...sparv]).map(kort);
+  assert.ok(!val.includes("08:19–09:20 30"));
+  assert.ok(val.includes("08:27–09:05 30"));
+});
+test("minCards uppfylls med en annan väg inom fillerSlowMinutes när de valda vägarna har få avgångar", () => {
+  const a = ["08:20", "08:50"].map(s => resa(["RAIL", "40", "A", "B", s, plus(s, 20)]));
+  const b = ["08:25", "08:55"].map(s => resa(["BUS", "5", "A", "C", s, plus(s, 25)]));
+  const c = ["08:27", "08:57"].map(s => resa(["BUS", "6", "A", "D", s, plus(s, 30)]));
+  const R2 = Ranking.create({ ...config.ranking, maxRoutes: 1 });   // bara bästa vägen väljs i steg b
+  const val = R2.mix([...a, ...b, ...c]);
+  assert.equal(val.length, config.ranking.minCards);
+  assert.ok(val.every(t => t._score <= val[0]._score + config.ranking.fillerSlowMinutes + 0.01 || t._fordel));
+});
+test("spårtrafik i stället för buss och mindre gång ger etikett", () => {
+  const buss = resa(["gå", "08:15", "08:25"], ["BUS", "4", "A", "B", "08:25", "08:40"]);
+  const spar = resa(["gå", "08:15", "08:18"], ["SUBWAY", "13", "C", "B", "08:20", "08:45"]);
+  assert.equal(R.fordel(spar, buss), "Mindre gång");
+  const spar2 = resa(["gå", "08:15", "08:25"], ["SUBWAY", "13", "C", "B", "08:26", "08:50"]);
+  assert.equal(R.fordel(spar2, buss), "Spårtrafik");
+  assert.equal(R.fordel(buss, spar2), null);
+});
+test("stegfritt: trappor i bästa resan ger etikett på den stegfria", () => {
+  const trappa = resa(["gå", "08:15", "08:20"], ["SUBWAY", "13", "A", "B", "08:20", "08:30"]);
+  trappa.legs[0].steps = [{ feature: { __typename: "StairsUse" } }];
+  const hiss = resa(["gå", "08:15", "08:20"], ["SUBWAY", "14", "C", "B", "08:21", "08:32"]);
+  hiss.legs[0].steps = [{ feature: { __typename: "ElevatorUse" } }];
+  assert.equal(R.fordel(hiss, trappa), "Stegfritt");
+  assert.equal(R.fordel(trappa, hiss), null);
 });
