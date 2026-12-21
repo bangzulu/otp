@@ -145,7 +145,13 @@ body.wmode .cost{display:block}
 .tl .meta{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
 .chip{display:inline-flex;align-items:center;gap:6px;background:var(--chip);border-radius:var(--r);padding:0 8px;font-size:var(--fs-small);line-height:26px}
 .tl .desc{color:var(--text);font-size:var(--fs-small);line-height:1.5}
-.tl .walkdesc{color:var(--muted);font-size:var(--fs-small)}
+.tl .walkdesc{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:var(--fs-small);text-align:left}
+.tl .walkdesc .walk{flex:none;margin-top:2px}
+/* resedetaljer: hållplatsnamn, läge och gångsträcka zoomar kartan */
+.zoomknapp{border:0;background:none;padding:0;margin:0;font:inherit;color:inherit;text-align:left;cursor:pointer}
+.zoomknapp:hover{text-decoration:underline}
+.zoomknapp:focus-visible{outline:2px solid var(--link);outline-offset:2px;border-radius:2px}
+.chip.zoomknapp{background:var(--chip);padding:0 8px}
 .alert{display:flex;gap:10px;background:var(--alert-bg);border-radius:var(--r);padding:10px 12px;margin:8px 0;font-size:var(--fs-small);line-height:1.5}
 .alert svg{flex:none;margin-top:2px}
 .alert p{margin:2px 0 0}
