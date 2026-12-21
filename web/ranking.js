@@ -132,14 +132,17 @@
       // d: inga kort som är sämre på alla sätt än ett annat kort (samma regel som för kandidaterna)
       const lista = RK.removeDominated !== false ? utanSamre([...pick.values()]) : [...pick.values()];
       lista.sort((a, b) => start(a) - start(b) || end(a) - end(b));
+      Object.defineProperty(lista, "farreAnMal", { value: fore < target });
       Object.defineProperty(lista, "farreAnMin", { value: fore < minCards });
       return lista;
     }
 
-    /** Färre än minCards kort: app.js söker då en gång till med längre fönster (fillWindow). */
-    const needsMore = list => list.farreAnMin ?? list.length < (RK.minCards ?? 4);
+    /** Färre än targetCards kort (utan andra vägar som fyller ut): app.js söker då med fillWindow. */
+    const needsMore = list => list.farreAnMal ?? list.length < (RK.targetCards ?? 5);
+    /** Fortfarande färre än minCards (glest trafikerat): app.js söker med sparseFillWindow. */
+    const needsMin = list => list.farreAnMin ?? list.length < (RK.minCards ?? 4);
 
-    return { RK, transferMin, score, mix, needsMore, fordel, stegfri };
+    return { RK, transferMin, score, mix, needsMore, needsMin, fordel, stegfri };
   }
 
   const api = { create, merge, modeGroup, routeSig, tripKey, transfers, walkMin, realTime };

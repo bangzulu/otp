@@ -112,6 +112,9 @@ test("få olika vägar: fyll på med nästa avgångar upp till targetCards", () 
   assert.deepEqual(val.map(kort), ["08:19–08:26 14", "08:24–08:31 14", "08:29–08:36 14", "08:34–08:41 14", "08:39–08:46 14"]);
   assert.equal(R.needsMore(R.mix(t.slice(0, 3))), true, "tre kort: app.js söker med fillWindow");
   assert.equal(R.needsMore(val), false);
+  assert.equal(R.needsMore(R.mix(t.slice(0, 4))), true, "fyra kort: fillWindow för att nå targetCards");
+  assert.equal(R.needsMin(R.mix(t.slice(0, 4))), false, "men ingen sökning med sparseFillWindow");
+  assert.equal(R.needsMin(R.mix(t.slice(0, 2))), true, "två kort: glest trafikerat");
 });
 test("många olika vägar: ingen påfyllning", () => {
   const vag = (linje, a, b, s, e) => resa(["BUS", linje, a, b, s, e]);
@@ -156,7 +159,7 @@ test("minCards uppfylls med en annan väg inom fillerSlowMinutes när de valda v
   const val = R2.mix([...a, ...b, ...c]);
   assert.equal(val.length, config.ranking.minCards);
   assert.ok(val.every(t => t._score <= val[0]._score + config.ranking.fillerSlowMinutes + 0.01 || t._fordel));
-  assert.equal(R2.needsMore(val), true, "app.js söker först längre fram innan andra vägar fyller ut");
+  assert.equal(R2.needsMin(val), true, "app.js söker först längre fram innan andra vägar fyller ut");
 });
 test("spårtrafik i stället för buss och mindre gång ger etikett", () => {
   const buss = resa(["gå", "08:15", "08:25"], ["BUS", "4", "A", "B", "08:25", "08:40"]);
