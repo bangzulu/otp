@@ -55,7 +55,7 @@
     "startEarlierMinutes": 3
   },
   "ranking": {
-    "_om": "Poäng i minuter (lägre är bättre): restid per delsträcka × vikt (tunnelbana gynnas) + väntan vid byten + bytesstraff per par av trafikslag. Rangordning = poäng + departureDelayWeight × minuter till påstigning. Först tas resor bort som är sämre på alla sätt (removeDominated: en annan går samma tid eller senare, är framme samma tid eller tidigare och har lika många eller färre byten, och den här har inte lessWalkMinutes mindre gång). Urval (mål targetCards kort, minst minCards): a) bästa vägen; b) högst maxRoutes − 1 andra vägar, var och en inom routeSlackMinutes (och högst fillerSlowMinutes sämre poäng) eller med en tydlig fördel mot bästa inom routeSlackMaxMinutes: färre byten, mindre gång (minst lessWalkShare kortare och lessWalkMinMinutes, högst ett byte till), stegfri när bästa inte är det, eller bara spårtrafik när bästa har buss. Fördelen visas som etikett på kortet; c) avgångar på de valda vägarna, tidigare eller senare, i rangordning upp till targetCards, men inga som är mer än fillerSlowMinutes sämre än bästa; d) inga kort som är sämre på alla sätt; e) i tidsordning. Högst max kort. Blir det färre än minCards kort söker app.js en gång till med searchWindow = fillWindow (glest trafikerat, kväll, helg). Koden: web/ranking.js, tester: make test.",
+    "_om": "Poäng i minuter (lägre är bättre): restid per delsträcka × vikt (tunnelbana gynnas) + väntan vid byten + bytesstraff per par av trafikslag. Rangordning = poäng + departureDelayWeight × minuter till påstigning. Först tas resor bort som är sämre på alla sätt (removeDominated: en annan går samma tid eller senare, är framme samma tid eller tidigare och har lika många eller färre byten, och den här har inte lessWalkMinutes mindre gång; tider jämförs på hela minuter och en promenad som är walkAsTransferMinutes längre räknas som ett byte). Urval (mål targetCards kort, minst minCards): a) bästa vägen; b) högst maxRoutes − 1 andra vägar, var och en inom routeSlackMinutes (och högst fillerSlowMinutes sämre poäng) eller med en tydlig fördel mot bästa inom routeSlackMaxMinutes: färre byten, mindre gång (minst lessWalkShare kortare och lessWalkMinMinutes, högst ett byte till), stegfri när bästa inte är det, eller bara spårtrafik när bästa har buss. Fördelen visas som etikett på kortet; c) avgångar på de valda vägarna, tidigare eller senare, i rangordning upp till targetCards, men inga som är mer än fillerSlowMinutes sämre än bästa; d) inga kort som är sämre på alla sätt; e) i tidsordning. Högst max kort. Blir det färre än minCards kort söker app.js en gång till med searchWindow = fillWindow (glest trafikerat, kväll, helg). Koden: web/ranking.js, tester: make test.",
     "modeWeight": {
       "SUBWAY": 0.9,
       "RAIL": 0.95,
@@ -87,6 +87,7 @@
     "fillWindow": "PT90M",
     "fillerSlowMinutes": 15,
     "lessWalkShare": 0.3,
-    "lessWalkMinMinutes": 3
+    "lessWalkMinMinutes": 3,
+    "walkAsTransferMinutes": 10
   }
 }

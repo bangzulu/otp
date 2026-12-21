@@ -53,12 +53,16 @@
       return Math.round(sc * 10) / 10;
     }
 
-    /** o är minst lika bra som t: går samma tid eller senare, är framme samma tid eller tidigare, lika många
-     *  eller färre byten, och t har inte klart mindre gång (lessWalkMinutes). Är de lika i allt behålls den med
-     *  lägst poäng (sedan den första). */
+    /** o är minst lika bra som t: går samma minut eller senare, är framme samma minut eller tidigare, lika många
+     *  eller färre byten, och t har inte klart mindre gång (lessWalkMinutes). En promenad som är walkAsTransferMinutes
+     *  längre räknas som ett byte (R16: 20 min gång till spårvagn 30 i stället för byte till 30 i Alvik). Är de lika
+     *  i allt behålls den med lägst poäng (sedan den första). */
     const mindreGang = (t, o) => walkMin(t) <= walkMin(o) - (RK.lessWalkMinutes ?? Infinity);
-    const battre = (o, t, i, j) => start(o) >= start(t) && end(o) <= end(t) && transfers(o) <= transfers(t) && !mindreGang(t, o) &&
-      (start(o) > start(t) || end(o) < end(t) || transfers(o) < transfers(t) || o._score < t._score || (o._score === t._score && j < i));
+    const minut = x => Math.round(x / 60000);
+    const gangByte = (t, o) => walkMin(t) - walkMin(o) >= (RK.walkAsTransferMinutes ?? Infinity) ? 1 : 0;
+    const byten = (t, o) => transfers(t) + gangByte(t, o);   // t:s byten, med lång extra gång jämfört med o som ett byte
+    const battre = (o, t, i, j) => minut(start(o)) >= minut(start(t)) && minut(end(o)) <= minut(end(t)) && transfers(o) <= byten(t, o) && !mindreGang(t, o) &&
+      (minut(start(o)) > minut(start(t)) || minut(end(o)) < minut(end(t)) || transfers(o) < byten(t, o) || o._score < t._score || (o._score === t._score && j < i));
     /** Tar bort resor som är sämre på alla sätt än en annan. Nästa avgångar (går senare, framme senare) påverkas inte. */
     const utanSamre = cands => cands.filter((t, i) => !cands.some((o, j) => j !== i && battre(o, t, i, j)));
 
@@ -73,10 +77,11 @@
     const LESS_WALK = () => RK.lessWalkShare ?? 0.3;
     /** Den tydligaste fördelen t har mot den bästa resan, eller null. */
     function fordel(t, top) {
-      if (transfers(t) < transfers(top)) return "Färre byten";
+      if (byten(t, top) < transfers(top)) return "Färre byten";   // inte om bytet ersätts av en lång promenad
       const wt = walkMin(t), wb = walkMin(top);
-      // mindre gång räknas inte som fördel om den kostar mer än ett byte till
-      if (wb - wt >= (RK.lessWalkMinMinutes ?? 3) && wt <= wb * (1 - LESS_WALK()) && transfers(t) <= transfers(top) + 1) return "Mindre gång";
+      // övriga fördelar räknas inte om de kostar mer än ett byte till
+      if (transfers(t) > transfers(top) + 1) return null;
+      if (wb - wt >= (RK.lessWalkMinMinutes ?? 3) && wt <= wb * (1 - LESS_WALK())) return "Mindre gång";
       if (stegfri(t) && !stegfri(top)) return "Stegfritt";
       const mt = transitModes(t), mb = transitModes(top);
       if (mt.length && mt.every(m => SPAR.has(m)) && mb.includes("BUS")) return "Spårtrafik";
@@ -119,16 +124,20 @@
       const fler = cands.filter(t => !pick.has(tripKey(t)) && valda.has(routeSig(t)) && t._score <= top._score + slow)
         .sort((a, b) => a._rank - b._rank);
       for (const t of fler) { if (pick.size >= Math.min(target, RK.max ?? 8)) break; pick.set(tripKey(t), t); }
-      // för få kort: fler vägar inom fillerSlowMinutes (utan fördel krävs bara att de inte är dåliga omvägar)
+      // för få kort: app.js söker först längre fram (fillWindow, se needsMore), sedan tas fler vägar med
+      // som inte är dåliga omvägar (inom fillerSlowMinutes)
+      const fore = pick.size;
       if (pick.size < minCards)
         for (const t of best) { if (pick.size >= minCards) break; if (!valda.has(routeSig(t)) && t._score <= top._score + slow) pick.set(tripKey(t), t); }
       // d: inga kort som är sämre på alla sätt än ett annat kort (samma regel som för kandidaterna)
       const lista = RK.removeDominated !== false ? utanSamre([...pick.values()]) : [...pick.values()];
-      return lista.sort((a, b) => start(a) - start(b) || end(a) - end(b));
+      lista.sort((a, b) => start(a) - start(b) || end(a) - end(b));
+      Object.defineProperty(lista, "farreAnMin", { value: fore < minCards });
+      return lista;
     }
 
     /** Färre än minCards kort: app.js söker då en gång till med längre fönster (fillWindow). */
-    const needsMore = list => list.length < (RK.minCards ?? 4);
+    const needsMore = list => list.farreAnMin ?? list.length < (RK.minCards ?? 4);
 
     return { RK, transferMin, score, mix, needsMore, fordel, stegfri };
   }

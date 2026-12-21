@@ -56,9 +56,12 @@ test("resa som går tidigare, kommer fram senare och har lika många byten tas b
   assert.deepEqual(R.mix([gang, sparv]).map(kort), ["08:27–09:13 30"]);
 });
 test("en resa med färre byten är inte sämre på alla sätt", () => {
-  const direkt = resa(["gå", "08:19", "08:39"], ["TRAM", "30", "Karlsbodavägen", "Sickla kaj", "08:39", "09:20"]);
+  const direkt = resa(["gå", "08:19", "08:22"], ["TRAM", "30", "Karlsbodavägen", "Sickla kaj", "08:22", "09:20"]);
   const byte = resa(["TRAM", "31", "Bromma flygplats", "Alvik", "08:27", "08:40"], ["TRAM", "30", "Alvik", "Sickla kaj", "08:42", "09:13"]);
   assert.deepEqual(R.mix([direkt, byte]).map(kort), ["08:19–09:20 30", "08:27–09:13 31>30"]);
+  // men inte om bytet ersätts av en lång promenad (walkAsTransferMinutes): då är den sämre på alla sätt (R16)
+  const gang = resa(["gå", "08:19", "08:39"], ["TRAM", "30", "Karlsbodavägen", "Sickla kaj", "08:39", "09:20"]);
+  assert.deepEqual(R.mix([gang, byte]).map(kort), ["08:27–09:13 31>30"]);
 });
 test("nästa avgångar på samma väg påverkas inte", () => {
   const t = ["08:17", "08:22", "08:27"].map((s, i) => resa(["SUBWAY", "13", "Bredäng", "Mariatorget", s, ["08:31", "08:36", "08:41"][i]]));
@@ -153,6 +156,7 @@ test("minCards uppfylls med en annan väg inom fillerSlowMinutes när de valda v
   const val = R2.mix([...a, ...b, ...c]);
   assert.equal(val.length, config.ranking.minCards);
   assert.ok(val.every(t => t._score <= val[0]._score + config.ranking.fillerSlowMinutes + 0.01 || t._fordel));
+  assert.equal(R2.needsMore(val), true, "app.js söker först längre fram innan andra vägar fyller ut");
 });
 test("spårtrafik i stället för buss och mindre gång ger etikett", () => {
   const buss = resa(["gå", "08:15", "08:25"], ["BUS", "4", "A", "B", "08:25", "08:40"]);
