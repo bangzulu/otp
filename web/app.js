@@ -653,17 +653,8 @@ function toggle(el, t, force = false) {
     b.addEventListener("click", () => visaFlik(b));
     b.addEventListener("keydown", e => { if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.preventDefault(); visaFlik(flikar[(flikar.indexOf(b) + 1) % 2], true); } });
   }
-  // Läge, hållplatsnamn och gångsträckor: zooma kartan dit (på mobil först till fliken Karta, och vanlig karta i stället för spårkartan)
-  d.addEventListener("click", e => {
-    const z = e.target.closest(".zoomknapp");
-    if (!z) return;
-    const ben = z.dataset.zoomBen != null ? t.legs[+z.dataset.zoomBen] : null;
-    const pts = ben ? (ben.legGeometry?.points ? decode(ben.legGeometry.points) : [[ben.from.lat, ben.from.lon], [ben.to.lat, ben.to.lon]])
-      : [z.dataset.zoom.split(",").map(Number)];
-    if ($("ws").classList.contains("utan-karta") || mobil.matches) visaFlik(flikar[1]);
-    if (spar.visas) { spar.val = false; updateSpar(); }
-    requestAnimationFrame(() => pts.length > 1 ? big.fitBounds(L.latLngBounds(pts), { padding: [40, 40], maxZoom: 18 }) : big.setView(pts[0], 18));
-  });
+  // Läge, hållplatsnamn och gångsträckor: zooma kartan dit (på mobil först till fliken Karta)
+  d.addEventListener("click", e => zoomKlick(e, t, () => { if ($("ws").classList.contains("utan-karta") || mobil.matches) visaFlik(flikar[1]); }));
   d.querySelector(".pinbtn").addEventListener("click", () => pinTrip(t));
   d.querySelector(".sakrare")?.addEventListener("click", sakrareByten);
   el.append(d);
@@ -677,6 +668,20 @@ function platform(place, leg) {
   if (!p) return "";
   return `<button type="button" class="chip zoomknapp" data-zoom="${place.lat},${place.lon}">${leg.mode === "RAIL" || leg.mode === "SUBWAY" || leg.mode === "TRAM" ? "Spår" : "Läge"} ${esc(p)}<span class="sr"> – visa på kartan</span></button>`;
 }
+// Klick på .zoomknapp (hållplatsnamn, läge/spår, gångsträcka) i resedetaljerna och i en sparad resa: zooma kartan dit.
+// fore: visa kartan först (fliken Karta i detaljvyn, scrolla till kartan i en sparad resa). Spårkartan byts mot vanlig karta.
+function zoomKlick(e, t, fore) {
+  const z = e.target.closest(".zoomknapp");
+  if (!z) return;
+  const ben = z.dataset.zoomBen != null ? t.legs[+z.dataset.zoomBen] : null;
+  const pts = ben ? (ben.legGeometry?.points ? decode(ben.legGeometry.points) : [[ben.from.lat, ben.from.lon], [ben.to.lat, ben.to.lon]])
+    : [z.dataset.zoom.split(",").map(Number)];
+  fore?.();
+  if (spar.visas) { spar.val = false; updateSpar(); }
+  requestAnimationFrame(() => pts.length > 1 ? big.fitBounds(L.latLngBounds(pts), { padding: [40, 40], maxZoom: 18 }) : big.setView(pts[0], 18));
+}
+// gångsträcka som knapp: ikon och text på en rad
+const gangKnapp = (l, i, text) => `<button type="button" class="gangrad zoomknapp" data-zoom-ben="${i}"><span class="walk${STREET[l.mode] ? " street" : ""}">${STREET[l.mode]?.icon || WALK_SVG}</span><span>${text}</span><span class="sr"> – visa på kartan</span></button>`;
 // Hållplatsnamn i resedetaljerna: klick zoomar kartan dit
 const zoomNamn = place => place.lat != null
   ? `<button type="button" class="zoomknapp" data-zoom="${place.lat},${place.lon}">${esc(place.name)}<span class="sr"> – visa på kartan</span></button>` : `<span>${esc(place.name)}</span>`;
@@ -740,8 +745,8 @@ function timelineHtml(t) {
         <span class="t">${firstLeg ? timeHtml(l.start, { block: true }) : ""}</span><span class="bar"></span>
         <div class="body">
           ${firstLeg ? `<div class="stopname">${zoomNamn(l.from)}</div>` : ""}
-          <button type="button" class="walkdesc zoomknapp" data-zoom-ben="${i}">${STREET[l.mode] ? `<span class="walk street">${STREET[l.mode].icon}</span><span>${STREET[l.mode].verb} ${distText(l.distance)}, ca ${mins(l.duration)} min${l.to.vehicleParking ? ` till ${esc(parkName(l.to))}` : ""}</span>`
-            : `<span class="walk">${WALK_SVG}</span><span>Gå ${distText(l.distance)}, ca ${mins(l.duration)} min${l.from.vehicleParking ? ` från ${esc(parkName(l.from))}` : ""}</span>`}<span class="sr"> – visa på kartan</span></button>
+          <div class="walkdesc">${gangKnapp(l, i, STREET[l.mode] ? `${STREET[l.mode].verb} ${distText(l.distance)}, ca ${mins(l.duration)} min${l.to.vehicleParking ? ` till ${esc(parkName(l.to))}` : ""}`
+            : `Gå ${distText(l.distance)}, ca ${mins(l.duration)} min${l.from.vehicleParking ? ` från ${esc(parkName(l.from))}` : ""}`)}</div>
           ${featHtml(l)}
           ${l.navet?.uppgang ? `<ul class="feat"><li class="entrance"><span aria-hidden="true">${FEAT_ICON.entrance}</span><span>${esc(l.navet.uppgang)}</span></li></ul>` : ""}
         </div>
@@ -1235,7 +1240,7 @@ function renderFollow() {
   // sr-meddelande bara när steget byts (inte varje uppdatering av minuter)
   const step = `${a.h}`;
   const announce = step !== follow.step; follow.step = step;
-  const marg = new Map(bytesMarginaler(t).map(x => [x.i, x]));
+  const marg = new Map(bytesMarginaler(t).map(x => [x.prev, x]));   // bytestiden efter avstigningen
   const legsHtml = t.legs.map((l, i) => {
     const state = p.done || i < p.i ? "klar" : i === p.i ? "nu" : "sen";
     const f = state === "klar" ? 1 : state === "nu" ? p.f : 0;
@@ -1246,11 +1251,10 @@ function renderFollow() {
       <span class="t">${timeHtml(l.start, { block: true })}</span>
       <span class="pbar" aria-hidden="true">${state === "nu" && !p.waiting ? `<span class="nupunkt"></span>` : ""}</span>
       <div class="pbody">
-        <div class="pname">${esc(l.from.vehicleParking ? parkName(l.from) : l.from.name)}${l.transitLeg ? badge(l) : ""}</div>
-        ${l.transitLeg && marg.get(i) ? bytesHtml(marg.get(i)) : ""}
+        <div class="pname">${l.from.vehicleParking ? esc(parkName(l.from)) : zoomNamn(l.from)}${l.transitLeg ? badge(l) : ""}</div>
         ${l.transitLeg ? `<div class="meta">${platform(l.from, l)}</div>` : ""}
-        <div class="pdesc">${l.transitLeg ? `${esc(li.name)} ${esc(li.n)} mot ${esc(l.headsign || l.to.name)}${l.route?.agency?.name ? ` <span class="muted">· ${esc(l.route.agency.name)}</span>` : ""}` : `<span class="walk">${STREET[l.mode]?.icon || WALK_SVG}</span> ${STREET[l.mode]?.verb || "Gå"} ${distText(l.distance)}, ca ${mins(l.duration)} min${
-            l.to.vehicleParking ? ` till ${esc(parkName(l.to))}` : l.from.vehicleParking ? ` från ${esc(parkName(l.from))}` : ""}`}
+        <div class="pdesc">${l.transitLeg ? `${esc(li.name)} ${esc(li.n)} mot ${esc(l.headsign || l.to.name)}` : gangKnapp(l, i, `${STREET[l.mode]?.verb || "Gå"} ${distText(l.distance)}, ca ${mins(l.duration)} min${
+            l.to.vehicleParking ? ` till ${esc(parkName(l.to))}` : l.from.vehicleParking ? ` från ${esc(parkName(l.from))}` : ""}`)}
           ${state === "klar" ? `<span class="sr"> (avklarad)</span>` : state === "nu" ? `<span class="sr"> (pågår nu)</span>` : ""}</div>
         ${l.transitLeg ? `${l.navet?.byte ? `<div class="tips"><span aria-hidden="true">⇄</span> ${esc(l.navet.byte)}</div>` : ""}${l.navet?.tips ? `<div class="tips"><span aria-hidden="true">💡</span> ${esc(l.navet.tips)}</div>` : ""}${
             legMessages(l).filter(m => m.at !== "to").map(m => msgHtml(m, null)).join("")}`
@@ -1258,12 +1262,12 @@ function renderFollow() {
         ${l.transitLeg ? `<p class="live" data-vleg="${esc(legId(l))}" aria-live="off" hidden></p>` : ""}
         ${stops.length ? `<details class="stops"${state === "nu" ? " open" : ""}><summary>${plural(stops.length, "hållplats", "hållplatser")} på vägen</summary><ol>${
           stops.map((s, k) => `<li class="${k < passed ? "passerad" : ""}"><span>${s.arrival ? timeHtml(s.arrival) : ""}</span><span>${esc(s.name)}</span></li>`).join("")}</ol></details>` : ""}
-        ${l.transitLeg ? `<p class="pavstig">Kliv av vid <strong>${esc(l.to.name)}</strong> ${hhmm(realTime(l.end))}${l.to.stop?.platformCode ? ` ${platform(l.to, l)}` : ""}</p>${
-          legMessages(l).filter(m => m.at === "to").map(m => msgHtml(m, null)).join("")}` : ""}
+        ${l.transitLeg ? `<p class="pavstig">Kliv av vid <strong>${zoomNamn(l.to)}</strong> ${hhmm(realTime(l.end))}${l.to.stop?.platformCode ? ` ${platform(l.to, l)}` : ""}</p>${
+          legMessages(l).filter(m => m.at === "to").map(m => msgHtml(m, null)).join("")}${marg.get(i) ? bytesHtml(marg.get(i)) : ""}` : ""}
       </div>
     </li>`;
   }).join("") + `<li class="pl end ${p.done ? "klar" : "sen"}"><span class="t">${timeHtml(last.end, { block: true })}</span><span class="pbar" aria-hidden="true"></span>
-    <div class="pbody"><div class="pname">${esc(last.to.name)}</div><div class="pdesc">Framme</div></div></li>`;
+    <div class="pbody"><div class="pname">${zoomNamn(last.to)}</div><div class="pdesc">Framme</div></div></li>`;
   const m = $("mine");
   if (m.dataset.follow !== follow.id) {   // stommen byggs en gång; därefter byts bara det som ändrats
     m.dataset.follow = follow.id;
@@ -1298,6 +1302,11 @@ function renderFollow() {
     <ol class="prog" id="prog"></ol>
     <p class="fl-note" id="fl-foot"></p>`;
     $("gps-btn").addEventListener("click", () => { toggleGps(); renderFollow(); });
+    // hållplatsnamn, läge och gångsträckor i resan: zooma kartan dit (slutar följa positionen)
+    $("prog").addEventListener("click", e => zoomKlick(e, follow.trip, () => {
+      if (gps.on && gps.follow) { gps.follow = false; renderFollow(); }
+      if (mobil.matches) $("bigmap").scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }));
     $("gps-center").addEventListener("click", () => { gps.follow = true; if (gps.pos) big.setView([gps.pos.lat, gps.pos.lon], Math.max(big.getZoom(), 16)); renderFollow(); $("gps-btn").focus(); });
     $("live-pause").addEventListener("click", () => { live.paused = !live.paused; if (!live.paused) { pollVehicles(); refreshFollow(); } renderFollow(); });
     $("unpin").addEventListener("click", () => {
