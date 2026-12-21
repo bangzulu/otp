@@ -137,8 +137,18 @@
       // för få kort: app.js söker först längre fram (fillWindow, se needsMore), sedan tas fler vägar med
       // som inte är dåliga omvägar (inom fillerSlowMinutes)
       const fore = pick.size;
-      if (pick.size < minCards)
-        for (const t of best) { if (pick.size >= minCards) break; if (!valda.has(routeSig(t)) && t._score <= top._score + slow) pick.set(tripKey(t), t); }
+      // (vägarnas avgångar i rangordning, upp till targetCards och högst maxRoutes vägar; Bredäng–Alvik sent på kvällen:
+      // tunnelbanan via Slussen är bäst men har bara en avgång som inte är sämre än tvärbanan)
+      if (pick.size < minCards) {
+        const vagar = new Set([...pick.values()].map(routeSig));
+        const andra = cands.filter(t => !pick.has(tripKey(t)) && !valda.has(routeSig(t)) && t._score <= top._score + slow)
+          .sort((a, b) => a._rank - b._rank);
+        for (const t of andra) {
+          if (pick.size >= Math.min(target, RK.max ?? 8)) break;
+          if (!vagar.has(routeSig(t)) && vagar.size >= (RK.maxRoutes ?? 4)) continue;
+          vagar.add(routeSig(t)); pick.set(tripKey(t), t);
+        }
+      }
       // d: inga kort som är sämre på alla sätt än ett annat kort (samma regel som för kandidaterna)
       const lista = RK.removeDominated !== false ? utanSamre([...pick.values()]) : [...pick.values()];
       lista.sort((a, b) => start(a) - start(b) || end(a) - end(b));

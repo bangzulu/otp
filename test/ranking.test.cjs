@@ -155,9 +155,9 @@ test("minCards uppfylls med en annan väg inom fillerSlowMinutes när de valda v
   const a = ["08:20", "08:50"].map(s => resa(["RAIL", "40", "A", "B", s, plus(s, 20)]));
   const b = ["08:25", "08:55"].map(s => resa(["BUS", "5", "A", "C", s, plus(s, 25)]));
   const c = ["08:27", "08:57"].map(s => resa(["BUS", "6", "A", "D", s, plus(s, 30)]));
-  const R2 = Ranking.create({ ...config.ranking, maxRoutes: 1 });   // bara bästa vägen väljs i steg b
+  const R2 = Ranking.create({ ...config.ranking, routeSlackMinutes: 0 });   // bara bästa vägen väljs i steg b
   const val = R2.mix([...a, ...b, ...c]);
-  assert.equal(val.length, config.ranking.minCards);
+  assert.ok(val.length >= config.ranking.minCards && val.length <= config.ranking.targetCards);
   assert.ok(val.every(t => t._score <= val[0]._score + config.ranking.fillerSlowMinutes + 0.01 || t._fordel));
   assert.equal(R2.needsMin(val), true, "app.js söker först längre fram innan andra vägar fyller ut");
 });
@@ -187,4 +187,9 @@ test("tidig avgång med lång väntan tas bort när en senare är framme lika ti
   const tidig = resa(["BUS", "433", "Slussen", "Stavsnäs", "11:36", "12:40"], ["FERRY", "16", "Stavsnäs", "Sandhamn", "15:00", "15:45"]);
   const sen = resa(["BUS", "434", "Slussen", "Stavsnäs", "13:20", "14:40"], ["FERRY", "16", "Stavsnäs", "Sandhamn", "15:00", "15:45"]);
   assert.deepEqual(R.mix([tidig, sen]).map(kort), ["13:20–15:45 434>16"]);
+});
+test("få kort på bästa vägen: en annan väg fyller ut med sina avgångar (Bredäng–Alvik kl. 23)", () => {
+  const t19 = resa(["SUBWAY", "13", "Bredäng", "Slussen", "22:11", "22:25"], ["SUBWAY", "19", "Slussen", "Alvik", "22:30", "22:49"]);
+  const l30 = ["22:26", "22:46", "23:06"].map(s => resa(["SUBWAY", "13", "Bredäng", "Liljeholmen", s, plus(s, 6)], ["TRAM", "30", "Liljeholmen", "Alvik", plus(s, 12), plus(s, 37)]));
+  assert.deepEqual(R.mix([t19, ...l30]).map(kort), ["22:11–22:49 13>19", "22:26–23:03 13>30", "22:46–23:23 13>30", "23:06–23:43 13>30"]);
 });
