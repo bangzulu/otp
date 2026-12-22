@@ -4,12 +4,11 @@
 // Gemensamt UI från navet (linjebrickor, ikoner, platsuppslag, kartbakgrund); reservkopia i ui/ om navet inte svarar
 // Allt som behövs vid start hämtas parallellt (tidigare efter varandra: märktes vid kallstart).
 // Priser, utsläppsfaktorer och regler för cykel ombord ligger i fakta.json.
-const [UI, cfg, QUERY, FAKTA, devStart, statusInfo] = await Promise.all([
+const [UI, cfg, QUERY, FAKTA, statusInfo] = await Promise.all([
   import("https://navet-api.fly.dev/ui/v1/komponenter.js").catch(() => import("./ui/komponenter.js")),
   fetch("config.json").then(r => r.json()).catch(() => ({})),
   fetch("plan.graphql").then(r => r.text()),
   fetch("fakta.json").then(r => r.json()).catch(() => ({})),
-  fetch("api/deviations").then(r => r.json()).catch(() => null),
   fetch("api/status").then(r => r.ok ? r.json() : null).catch(() => null),
 ]);
 const $ = id => document.getElementById(id);
@@ -40,15 +39,29 @@ async function gql(query, variables) {
   return d.data;
 }
 
-// ---------- störningar från SL Deviations (via serve.py), reserv: OTP:s meddelanden ----------
-let DEV = devStart?.ok ? devStart.messages : null;   // null = inte tillgängligt → OTP:s meddelanden används
+// ---------- störningar från SL Deviations via navet-api (/v1/alerts), reserv: OTP:s meddelanden ----------
+// navet hämtar och klassar meddelandena centralt (trafik/tillgänglighet/info). Här görs de om till resesökets format.
+const NAVET = "https://navet-api.fly.dev";
+const KATEGORI = { trafik: "traffic", tillganglighet: "access", info: "info" };
+const NAVET_MODE = { metro: "METRO", train: "TRAIN", tram: "TRAM", bus: "BUS", ferry: "SHIP" };
+let DEV = null;   // null = inte tillgängligt (ännu) → OTP:s meddelanden används
 async function loadDeviations() {
-  if (document.hidden) return;   // dold flik: hämta inte i onödan
+  if (document.hidden && DEV) return;   // dold flik: hämta inte i onödan
   try {
-    const d = await fetch("api/deviations").then(r => r.json());
-    DEV = d.ok ? d.messages : null;
-  } catch { DEV = null; }
+    const d = await fetch(`${NAVET}/v1/alerts`).then(r => r.json());
+    const forst = DEV === null;
+    DEV = d.tillganglig ? d.storningar.map(x => ({
+      id: x.id, header: x.rubrik || "", details: x.text || "", category: KATEGORI[x.kategori] || "info",
+      importance: x.prioritet?.importance_level || 0,
+      lines: x.linjer.map(l => ({ designation: l.nummer, mode: NAVET_MODE[l.trafikslag] || "" })),
+      stops: x.stopomraden.map(o => o.namn).filter(Boolean), since: x.fran, until: x.till,
+    })) : null;
+    // Första svaret kom efter att resorna visats (navet kan behöva starta): visa om med SL:s meddelanden
+    if (forst && DEV && state?.trips?.length) render();
+  } catch { /* behåll senaste */ }
 }
+// Hämtas utan att vänta: sidan ska inte stå still om navet-api håller på att starta
+loadDeviations();
 setInterval(loadDeviations, 60_000);
 const DEV_MODE = { SUBWAY: ["METRO"], RAIL: ["TRAIN"], MONORAIL: ["TRAIN"], TRAM: ["TRAM", "TRAIN"], BUS: ["BUS"], COACH: ["BUS"], TROLLEYBUS: ["BUS"], FERRY: ["SHIP", "FERRY"] };
 const normStop = s => String(s || "").toLowerCase().replace(/\s+(station|stn)$/, "").replace(/[^a-zåäöéü0-9]+/g, " ").trim();
@@ -398,7 +411,7 @@ $("search").addEventListener("submit", async e => {
     const [a, b] = await Promise.all([from.resolve(), to.resolve()]);
     const v = via.input.value.trim() ? await via.resolve() : null;
     if (!a || !b) { err.textContent = !a ? "Välj var du vill åka från." : "Välj vart du vill åka."; err.hidden = false; return; }
-    if (state.from && (state.from.lat !== a.lat || state.to.lat !== b.lat || state.from.lon !== a.lon || state.to.lon !== b.lon)) { state.exclude = []; state.sakrare = null; }
+    if (state.from && (state.from.lat !== a.lat || state.to.lat !== b.lat || state.from.lon !== a.lon || state.to.lon !== b.lon)) { state.exclude = []; state.sakrare = null; state.ignoreraVader = false; }
     state.from = a; state.to = b; state.via = v;
     state.open = null; hoverKey = null;
     if (mode !== "sok") location.hash = "";
@@ -409,9 +422,10 @@ $("search").addEventListener("submit", async e => {
 });
 
 async function run({ scroll = false } = {}) {
+  state.vaderAndrat = false;
   state.f = readForm();
   await prepVader();
-  if (ALT) return runRoutes({ scroll });
+  if (ALT) { await runRoutes({ scroll }); return kollaVader(); }
   $("results").hidden = false; $("ws").classList.add("har-resultat"); if (mobil.matches) karta.oppen = false; kartlage();
   if (!state.trips.length) $("list").innerHTML = `<p class="loading">Söker resor …</p>`;
   else $("list").style.opacity = ".5";
@@ -467,10 +481,11 @@ const score = t => RANK.score(t, { wheelchair: !!state.f?.wheelchair });
 const mix = (cands, o = {}) => RANK.mix(cands, { wheelchair: !!state.f?.wheelchair, ...o });
 // tidigare: vald avgångstid – sök startEarlierMinutes tidigare, så att en avgång precis på den valda tiden
 // kommer med trots gången till hållplatsen (OTP börjar gå vid söktiden). Resor som stiger på före tas bort i mix().
-async function routesBatch(dateTime, window = null, { tidigare = false, fyll = true } = {}) {
+// utanVader: sök som om det inte väntas nederbörd (jämförelsen i kollaVader)
+async function routesBatch(dateTime, window = null, { tidigare = false, fyll = true, utanVader = false } = {}) {
   const tidig = tidigare && dateTime.earliestDeparture ? (ALT.startEarlierMinutes ?? 0) : 0;
   const fraga = tidig ? { earliestDeparture: isoPlus(dateTime.earliestDeparture, -tidig) } : dateTime;
-  const base = variables({ ...state, f: { ...state.f, dateTime: fraga } });
+  const base = variables({ ...state, ...(utanVader ? { regn: false } : {}), f: { ...state.f, dateTime: fraga } });
   delete base.after; delete base.before; delete base.last;
   base.first = ALT.perQuery || 12;
   if (window) base.searchWindow = window;
@@ -1591,6 +1606,9 @@ function renderBanner() {
   const parts = [];
   if (state.exclude?.length) parts.push(`<p>Visar resor utan ${esc(state.exclude.map(x => x.namn).join(" och "))}.</p><button type="button" class="link" data-b="alla">Visa alla resor igen</button>`);
   if (state.sakrare) parts.push(`<p>Visar resor med minst 5 minuter för byten.</p><button type="button" class="link" data-b="byten">Återställ bytestiden</button>`);
+  const nb = state.vader?.sno ? "snö" : "regn";
+  if (state.vaderAndrat) parts.push(`<p>${nb[0].toUpperCase() + nb.slice(1)} väntas vid avresan, så resor med långa gångsträckor undviks.</p><button type="button" class="link" data-b="vader">Sök utan hänsyn till ${nb}</button>`);
+  else if (state.ignoreraVader && state.vader?.nederbord) parts.push(`<p>Visar resor utan hänsyn till ${nb}.</p><button type="button" class="link" data-b="vaderpa">Undvik långa gångsträckor igen</button>`);
   $("banner").hidden = !parts.length;
   $("banner").innerHTML = parts.map(p => `<div>${p}</div>`).join("");
 }
@@ -1599,10 +1617,28 @@ $("banner").addEventListener("click", e => {
   if (!b) return;
   if (b.dataset.b === "alla") state.exclude = [];
   if (b.dataset.b === "byten") { $("slack").value = state.sakrare?.slack || ""; state.sakrare = null; }
+  if (b.dataset.b === "vader" || b.dataset.b === "vaderpa") { state.ignoreraVader = b.dataset.b === "vader"; state.vaderAndrat = false; }
   run();
 });
 
 // ---------- väder (SMHI via serve.py) ----------
+// Vid nederbörd väger gång tyngre i sökningen (REGN_GANG). Har det ändrat resultatet visas en banderoll med en knapp
+// för att söka utan hänsyn till vädret. Ändrat = samma sökning utan vädret väljer andra vägar, med mer gång.
+async function kollaVader() {
+  state.vaderAndrat = false;
+  const visade = state.trips.filter(t => !t._kombi);
+  if (!state.regn || !visade.length) return renderBanner();
+  const no = searchNo;
+  // Exakt samma sökning och urval som listan (även fyllnadssökningarna), men utan vädret
+  const torr = await routesBatch(state.f.dateTime, null, { tidigare: state.f.when === "dep", utanVader: true }).catch(() => null);
+  if (no !== searchNo || !torr?.trips.length) return;        // en nyare sökning har startat, eller inget att jämföra med
+  const sigs = new Set(visade.map(routeSig)), torraSigs = new Set(torr.trips.map(routeSig));
+  const gang = ts => ts.length ? Math.min(...ts.map(Ranking.walkMin)) : Infinity;
+  // Vägar som bara finns utan vädret och har mer gång, eller som bara finns med vädret och har mindre gång
+  const baraTorr = torr.trips.filter(t => !sigs.has(routeSig(t))), baraRegn = visade.filter(t => !torraSigs.has(routeSig(t)));
+  state.vaderAndrat = baraTorr.some(t => Ranking.walkMin(t) > gang(visade) + 1) || gang(baraRegn) < gang(torr.trips) - 1;
+  renderBanner();
+}
 const REGN_GANG = 3.5;   // gångens vikt vid nederbörd (router-config: 2,5)
 const REGN = new Set([8, 9, 10, 11, 12, 13, 14, 18, 19, 20, 21, 22, 23, 24]), SNO = new Set([15, 16, 17, 25, 26, 27]);
 const vaderCache = new Map();
@@ -1623,7 +1659,7 @@ async function prepVader() {
   const iso = state.f.dateTime.earliestDeparture || state.f.dateTime.latestArrival;
   const v = await Promise.race([hamtaVader(state.from), new Promise(r => setTimeout(() => r(null), 1500))]);
   state.vader = vaderVid(v, iso);
-  state.regn = !!state.vader?.nederbord;
+  state.regn = !!state.vader?.nederbord && !state.ignoreraVader;   // användaren kan välja bort vädret (banderollen)
 }
 const VADER_SVG = svg("M7 18a4 4 0 0 1-.6-8A6 6 0 0 1 18 9a4.5 4.5 0 0 1-1 9z");
 const PARAPLY_SVG = svg("M12 3a9 9 0 0 1 9 9H3a9 9 0 0 1 9-9zM12 12v7a2 2 0 0 1-4 0");
