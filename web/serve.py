@@ -4,7 +4,7 @@ sidan och OTP får samma ursprung (ingen CORS). Bara standardbiblioteket (aviser
 kräver dessutom cryptography).
 
     python3 web/serve.py            # http://localhost:8000, OTP på http://localhost:8080
-    OTP_URL=http://nas:8080 WEB_PORT=8000 PLACES_URL=https://navet-api.fly.dev python3 web/serve.py
+    OTP_URL=http://localhost:8080 WEB_PORT=8000 PLACES_URL=https://navet-api.fly.dev python3 web/serve.py
 """
 import gzip
 import http.server

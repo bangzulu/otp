@@ -1,10 +1,10 @@
 # otp
 
 OpenTripPlanner 2.10 för SL-trafiken: GTFS Regional (static + realtid) och OSM för Stockholms län.
-Samma image körs lokalt på Macen, på NAS:en och på Fly. Grafen byggs nattligt i GitHub Actions.
+Samma image körs lokalt på Macen och på Fly. Grafen byggs nattligt i GitHub Actions.
 
 ```
-data (navets GTFS + Geofabrik) → graf (work/graph.obj) → image (OTP + graf) → ghcr.io → Mac / NAS / Fly
+data (navets GTFS + Geofabrik) → graf (work/graph.obj) → image (OTP + graf) → ghcr.io → Mac / Fly
 ```
 
 ## Snabbast: nattens färdiga graf
@@ -16,7 +16,7 @@ make run-ghcr               # hämtar ghcr.io/bangzulu/otp:latest och startar OT
 make web                    # i ett annat fönster: resesöket på http://localhost:8000
 ```
 
-Imagen finns för både Apple-chip (arm64) och Intel/NAS/Fly (amd64).
+Imagen finns för både Apple-chip (arm64) och Intel/Fly (amd64).
 
 ## Bygga grafen själv på Macen
 
@@ -82,7 +82,7 @@ när de är mer än 10 % (+2 min) "dyrare" än bästa kollektivtrafikresan (OTP:
 realtid och resultatfilter. Med en sökning gjord uppdateras resultatet direkt, och varje resa visar sin generaliserade kostnad.
 *Visa som router-config* ger de ändrade värdena som `routingDefaults`, färdiga att klistra in i `config/router-config.json`. Frågan finns i `web/plan.graphql`.
 
-Testa den deploybara imagen precis som den körs på NAS/Fly:
+Testa den deploybara imagen precis som den körs på Fly:
 
 ```bash
 make image && make run-image
@@ -108,18 +108,6 @@ Secrets/variabler (Settings → Secrets and variables → Actions):
 |---|---|---|
 | `BUILD_HEAP` | variable | standard `11g`. Sänk om runnern har mindre RAM |
 | `FLY_API_TOKEN` + `FLY_APP` | secret + variable | valfritt, aktiverar deploy till Fly |
-
-## NAS (Ugreen / valfri Docker-host)
-
-```bash
-cd deploy/nas
-docker login ghcr.io          # PAT med read:packages om paketet är privat
-docker compose up -d
-```
-
-Lägg `deploy/nas/update.sh` i cron efter bygget, t.ex. `30 4 * * *`. Den hämtar ny image och startar om bara om den har ändrats.
-OTP behöver ca 5 GB heap + overhead (`mem_limit` 6,5 GB), så uppgradera NAS:en till 16 GB RAM.
-Nå den utifrån via Tailscale eller Cloudflare Tunnel, ingen portforward.
 
 ## Fly
 

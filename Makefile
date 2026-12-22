@@ -1,5 +1,5 @@
 # OpenTripPlanner för SL-trafiken
-# Samma flöde lokalt (Mac), i GitHub Actions och för deploy till NAS/Fly.
+# Samma flöde lokalt (Mac), i GitHub Actions och för deploy till Fly.
 
 -include .env
 export
@@ -81,7 +81,7 @@ smoke:
 image:
 	docker build --build-arg OTP_VERSION=$(OTP_VERSION) -f docker/Dockerfile -t $(IMAGE) .
 
-## Kör den färdiga imagen lokalt (som på NAS/Fly)
+## Kör den färdiga imagen lokalt (som på Fly)
 run-image:
 	docker run --rm -it -p $(PORT):8080 \
 		-e JAVA_TOOL_OPTIONS=-Xmx$(SERVE_HEAP) \
