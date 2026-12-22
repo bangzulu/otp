@@ -167,7 +167,7 @@ test("spårtrafik i stället för buss och mindre gång ger etikett", () => {
   assert.equal(R.fordel(spar, buss), "Mindre gång");
   const spar2 = resa(["gå", "08:15", "08:25"], ["SUBWAY", "13", "C", "B", "08:26", "08:50"]);
   assert.equal(R.fordel(spar2, buss), "Spårtrafik");
-  assert.equal(R.fordel(buss, spar2), null);
+  assert.equal(R.fordel(buss, spar2), "Snabbare", "bussen är framme 10 min tidigare");
 });
 test("stegfritt: trappor i bästa resan ger etikett på den stegfria", () => {
   const trappa = resa(["gå", "08:15", "08:20"], ["SUBWAY", "13", "A", "B", "08:20", "08:30"]);
@@ -192,4 +192,18 @@ test("få kort på bästa vägen: en annan väg fyller ut med sina avgångar (Br
   const t19 = resa(["SUBWAY", "13", "Bredäng", "Slussen", "22:11", "22:25"], ["SUBWAY", "19", "Slussen", "Alvik", "22:30", "22:49"]);
   const l30 = ["22:26", "22:46", "23:06"].map(s => resa(["SUBWAY", "13", "Bredäng", "Liljeholmen", s, plus(s, 6)], ["TRAM", "30", "Liljeholmen", "Alvik", plus(s, 12), plus(s, 37)]));
   assert.deepEqual(R.mix([t19, ...l30]).map(kort), ["22:11–22:49 13>19", "22:26–23:03 13>30", "22:46–23:23 13>30", "23:06–23:43 13>30"]);
+});
+test("Bredäng–Alvik: stegfri tunnelbana och tvärbanan finns båda med", () => {
+  const l30 = [["10:28", 33], ["10:38", 34], ["10:48", 31]].map(([s, d]) => { const t = resa(["SUBWAY", "13", "Bredäng", "Liljeholmen", s, plus(s, 6)], ["gå", plus(s, 6), plus(s, 13)], ["TRAM", "30", "Liljeholmen", "Alvik", plus(s, 14), plus(s, d)]); t.legs[1].steps = [{ feature: { __typename: "StairsUse" } }]; return t; });
+  const t18 = ["10:28", "10:38"].map(s => resa(["SUBWAY", "13", "Bredäng", "Gamla stan", s, plus(s, 17)], ["gå", plus(s, 17), plus(s, 20)], ["SUBWAY", "18", "Gamla stan", "Alvik", plus(s, 22), plus(s, 36)]));
+  const val = R.mix([...l30, ...t18]).map(kort);
+  assert.ok(val.includes("10:28–11:04 13>18"), "stegfri och mindre gång: inte sämre på alla sätt");
+  assert.ok(val.includes("10:28–11:01 13>30"));
+  // stegfritt: tunnelbanan bäst, tvärbanan finns kvar
+  const sf = R.mix([...l30, ...t18], { wheelchair: true });
+  assert.ok(sf.some(t => kort(t).endsWith("13>30")));
+  // ligger tvärbanan utanför marginalen kommer den med via en avgång som är snabbare
+  const R5 = Ranking.create({ ...config.ranking, routeSlackMinutes: 5 });
+  const sf5 = R5.mix([...l30, ...t18], { wheelchair: true });
+  assert.equal(sf5.find(t => kort(t) === "10:48–11:19 13>30")?._fordel, "Snabbare");
 });

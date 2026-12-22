@@ -59,7 +59,7 @@
     ]
   },
   "ranking": {
-    "_om": "Poäng i minuter (lägre är bättre): restid per delsträcka × vikt (tunnelbana gynnas) + väntan vid byten + bytesstraff per par av trafikslag. Rangordning = poäng + departureDelayWeight × minuter till påstigning. Först tas resor bort som är sämre på alla sätt (removeDominated: en annan går samma tid eller senare, är framme samma tid eller tidigare och har lika många eller färre byten, och den här har inte lessWalkMinutes mindre gång; tider jämförs på hela minuter och en promenad som är walkAsTransferMinutes längre räknas som ett byte). Urval (mål targetCards kort, minst minCards): a) bästa vägen; b) högst maxRoutes − 1 andra vägar, var och en inom routeSlackMinutes (och högst fillerSlowMinutes sämre poäng) eller med en tydlig fördel mot bästa inom routeSlackMaxMinutes: färre byten, mindre gång (minst lessWalkShare kortare och lessWalkMinMinutes, högst ett byte till), stegfri när bästa inte är det, eller bara spårtrafik när bästa har buss. Fördelen visas som etikett på kortet; c) avgångar på de valda vägarna, tidigare eller senare, i rangordning upp till targetCards, men inga som är mer än fillerSlowMinutes sämre än bästa; d) inga kort som är sämre på alla sätt; e) i tidsordning. Högst max kort. Blir det färre än targetCards kort söker app.js en gång till med searchWindow = fillWindow, och är det fortfarande färre än minCards (glest trafikerat, kväll, helg) en gång till med sparseFillWindow (båda med upp till fillFirst resor). Först därefter fyller andra vägar inom fillerSlowMinutes ut. Koden: web/ranking.js, tester: make test. Har ett kort ett byte med minst longWaitMinutes väntan söks bakåt från ankomsten (latestArrival, fönster latestWindow) efter den senaste avgången som hinner fram lika tidigt; den tidigare resan blir då sämre på alla sätt och tas bort.",
+    "_om": "Poäng i minuter (lägre är bättre): restid per delsträcka × vikt (tunnelbana gynnas) + väntan vid byten + bytesstraff per par av trafikslag. Rangordning = poäng + departureDelayWeight × minuter till påstigning. Först tas resor bort som är sämre på alla sätt (removeDominated: en annan går samma tid eller senare, är framme samma tid eller tidigare och har lika många eller färre byten, och den här har inte mindre gång (minst lessWalkShare och lessWalkMinMinutes) och är inte stegfri när den andra inte är det; tider jämförs på hela minuter och en promenad som är walkAsTransferMinutes längre räknas som ett byte). Urval (mål targetCards kort, minst minCards): a) bästa vägen; b) högst maxRoutes − 1 andra vägar, var och en inom routeSlackMinutes (och högst fillerSlowMinutes sämre poäng) eller med en tydlig fördel mot bästa inom routeSlackMaxMinutes: färre byten, snabbare (restid minst fasterMinutes och fasterShare kortare), mindre gång (minst lessWalkShare kortare och lessWalkMinMinutes), stegfri när bästa inte är det, eller bara spårtrafik när bästa har buss (utom färre byten: högst ett byte till). Fördelen visas som etikett på kortet; c) avgångar på de valda vägarna, tidigare eller senare, i rangordning upp till targetCards, men inga som är mer än fillerSlowMinutes sämre än bästa; d) inga kort som är sämre på alla sätt; e) i tidsordning. Högst max kort. Blir det färre än targetCards kort söker app.js en gång till med searchWindow = fillWindow, och är det fortfarande färre än minCards (glest trafikerat, kväll, helg) en gång till med sparseFillWindow (båda med upp till fillFirst resor). Först därefter fyller andra vägar inom fillerSlowMinutes ut. Koden: web/ranking.js, tester: make test. Har ett kort ett byte med minst longWaitMinutes väntan söks bakåt från ankomsten (latestArrival, fönster latestWindow) efter den senaste avgången som hinner fram lika tidigt; den tidigare resan blir då sämre på alla sätt och tas bort.",
     "modeWeight": {
       "SUBWAY": 0.9,
       "RAIL": 0.95,
@@ -86,7 +86,6 @@
     "routeSlackMaxMinutes": 25,
     "removeDominated": true,
     "minCards": 4,
-    "lessWalkMinutes": 5,
     "targetCards": 5,
     "fillWindow": "PT90M",
     "fillerSlowMinutes": 15,
@@ -96,6 +95,8 @@
     "sparseFillWindow": "PT3H",
     "fillFirst": 24,
     "longWaitMinutes": 20,
-    "latestWindow": "PT2H"
+    "latestWindow": "PT2H",
+    "fasterMinutes": 5,
+    "fasterShare": 0.1
   }
 }
