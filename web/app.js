@@ -2,15 +2,20 @@
 "use strict";
 (async () => {
 // Gemensamt UI från navet (linjebrickor, ikoner, platsuppslag, kartbakgrund); reservkopia i ui/ om navet inte svarar
-const UI = await import("https://navet-api.fly.dev/ui/v1/komponenter.js").catch(() => import("./ui/komponenter.js"));
+// Allt som behövs vid start hämtas parallellt (tidigare efter varandra: märktes vid kallstart).
+// Priser, utsläppsfaktorer och regler för cykel ombord ligger i fakta.json.
+const [UI, cfg, QUERY, FAKTA, devStart, statusInfo] = await Promise.all([
+  import("https://navet-api.fly.dev/ui/v1/komponenter.js").catch(() => import("./ui/komponenter.js")),
+  fetch("config.json").then(r => r.json()).catch(() => ({})),
+  fetch("plan.graphql").then(r => r.text()),
+  fetch("fakta.json").then(r => r.json()).catch(() => ({})),
+  fetch("api/deviations").then(r => r.json()).catch(() => null),
+  fetch("api/status").then(r => r.ok ? r.json() : null).catch(() => null),
+]);
 const $ = id => document.getElementById(id);
 const TZ = "Europe/Stockholm";
-const cfg = await fetch("config.json").then(r => r.json()).catch(() => ({}));
 const OTP = (cfg.otp ?? "").replace(/\/$/, "");
 const PLACES = (cfg.places || "https://platsuppslag.fly.dev").replace(/\/$/, "");
-const QUERY = await fetch("plan.graphql").then(r => r.text());
-// Priser, utsläppsfaktorer och regler för cykel ombord (testversionens fakta.json)
-const FAKTA = await fetch("fakta.json").then(r => r.json()).catch(() => ({}));
 // Störningsmeddelanden som bara är avsedda för skyltar (config.json → hideAlerts) visas inte.
 const HIDE = (cfg.hideAlerts || []).map(r => ({
   header: r.header ? new RegExp(r.header, "i") : null, text: r.text ? new RegExp(r.text, "i") : null }));
@@ -36,14 +41,14 @@ async function gql(query, variables) {
 }
 
 // ---------- störningar från SL Deviations (via serve.py), reserv: OTP:s meddelanden ----------
-let DEV = null;   // null = inte tillgängligt → OTP:s meddelanden används
+let DEV = devStart?.ok ? devStart.messages : null;   // null = inte tillgängligt → OTP:s meddelanden används
 async function loadDeviations() {
+  if (document.hidden) return;   // dold flik: hämta inte i onödan
   try {
     const d = await fetch("api/deviations").then(r => r.json());
     DEV = d.ok ? d.messages : null;
   } catch { DEV = null; }
 }
-await loadDeviations();
 setInterval(loadDeviations, 60_000);
 const DEV_MODE = { SUBWAY: ["METRO"], RAIL: ["TRAIN"], MONORAIL: ["TRAIN"], TRAM: ["TRAM", "TRAIN"], BUS: ["BUS"], COACH: ["BUS"], TROLLEYBUS: ["BUS"], FERRY: ["SHIP", "FERRY"] };
 const normStop = s => String(s || "").toLowerCase().replace(/\s+(station|stn)$/, "").replace(/[^a-zåäöéü0-9]+/g, " ").trim();
@@ -66,7 +71,6 @@ function legMessages(l) {
 }
 
 // status i toppfältet: ansluten, och när grafen byggdes (varning om datan är nyare än grafen)
-const statusInfo = await fetch("api/status").then(r => r.ok ? r.json() : null).catch(() => null);
 const graphText = () => {
   if (!statusInfo?.graph) return "";
   const t = new Date(statusInfo.graph * 1000).toLocaleString("sv-SE", { timeZone: TZ, day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -84,8 +88,9 @@ const fmtDay = new Intl.DateTimeFormat("sv-SE", { timeZone: TZ, weekday: "long",
 const fmtYmd = new Intl.DateTimeFormat("sv-SE", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit" });
 const hhmm = iso => fmtTime.format(new Date(iso));
 const ymd = d => fmtYmd.format(d);   // 2026-12-11
+const fmtOffset = new Intl.DateTimeFormat("en-US", { timeZone: TZ, timeZoneName: "longOffset" });
 function offset(d) {
-  const p = new Intl.DateTimeFormat("en-US", { timeZone: TZ, timeZoneName: "longOffset" }).formatToParts(d).find(x => x.type === "timeZoneName").value;
+  const p = fmtOffset.formatToParts(d).find(x => x.type === "timeZoneName").value;
   return p === "GMT" ? "+00:00" : p.replace("GMT", "");
 }
 const localIso = (date, time) => `${date}T${time}:00${offset(new Date(`${date}T${time}:00Z`))}`;
@@ -128,7 +133,8 @@ function timeHtml(lt, { block = false } = {}) {
   if (est && est !== sched) return `<span class="late">${est}</span><span class="sched${block ? " block" : ""}" aria-label="ordinarie tid ${sched}">${sched}</span>`;
   return sched;
 }
-const realTime = lt => lt.estimated?.time || lt.scheduledTime;
+// Hjälpfunktioner som delas med rangordningen (ranking.js laddas före app.js)
+const { realTime, merge } = Ranking;
 
 // ---------- stor karta (test): välj Från/Till genom att klicka, alla resförslag ritas ----------
 const big = L.map("bigmap", { zoomControl: true, scrollWheelZoom: true }).setView([59.3293, 18.0686], 11);
@@ -439,7 +445,6 @@ async function more(dir) {
     const fresh = d.edges.map(e => e.node).filter(t => !seen.has(tripKey(t)));
     if (dir === "earlier") { state.trips = [...fresh, ...state.trips]; state.page.startCursor = d.pageInfo.startCursor; state.page.hasPreviousPage = d.pageInfo.hasPreviousPage; }
     else { state.trips = [...state.trips, ...fresh]; state.page.endCursor = d.pageInfo.endCursor; state.page.hasNextPage = d.pageInfo.hasNextPage; }
-    render();
   } finally { btn.disabled = false; render(); }
 }
 $("earlier").addEventListener("click", () => more("earlier"));
@@ -451,9 +456,6 @@ $("later").addEventListener("click", () => more("later"));
 // med olika straff beroende på trafikslagen (t.ex. tunnelbana–tunnelbana billigt, buss–annat dyrt).
 // Urval: bästa vägen, några andra vägar inom en marginal eller med en tydlig fördel (etikett på kortet)
 // och avgångar på de valda vägarna upp till ranking.targetCards kort (se ranking.js och config.json → ranking._om).
-const isObj = o => o && typeof o === "object" && !Array.isArray(o);
-const merge = (a, b) => { const o = { ...a }; for (const [k, v] of Object.entries(b || {})) o[k] = isObj(v) && isObj(o[k]) ? merge(o[k], v) : v; return o; };
-const modeGroup = m => ({ MONORAIL: "RAIL", COACH: "BUS", TROLLEYBUS: "BUS" }[m] || m);
 // En "väg" = samma sträckor med samma trafikslag (17/18/19 Alvik–Gullmarsplan är samma väg; nästa avgångar)
 const routeSig = Ranking.routeSig;
 // Poäng och blandning ligger i ranking.js (testas utan DOM: npm test / node --test test/)
@@ -489,21 +491,23 @@ async function routesBatch(dateTime, window = null, { tidigare = false, fyll = t
     gql(QUERY, profileVars(p)).then(d => d.planConnection).catch(() => null)));
   const ok = res.filter(Boolean);
   if (!ok.length) throw new Error("Ingen av sökprofilerna gav svar");
+  // Kandidater från alla frågor, en per resa (tripKey). Bortfiltrerade (felsökningsläget) visas inte här.
   const cands = new Map();
-  for (const t of ok.flatMap(r => r.edges.map(e => e.node))) {
-    if ((t.systemNotices || []).length) continue;            // bortfiltrerade (felsökningsläget) visas inte här
-    if (!cands.has(tripKey(t))) cands.set(tripKey(t), t);
-  }
   const searchTime = dateTime.earliestDeparture ? ms(dateTime.earliestDeparture) : null;
   const opt = { searchTime, startEarlier: tidig * 60000 };
-  let trips = mix([...cands.values()], opt);
+  const laggTill = ts => {
+    for (const t of ts) if (!(t.systemNotices || []).length && !cands.has(tripKey(t))) cands.set(tripKey(t), t);
+    return mix([...cands.values()], opt);
+  };
+  const noder = d => d.planConnection.edges.map(e => e.node);
+  // Kompletterande frågor görs bara med första (standard)profilen
+  const standard = () => profileVars(ALT.profiles?.[0] || { prefs: {} });
+  let trips = laggTill(ok.flatMap(r => r.edges.map(e => e.node)));
   // Färre än targetCards kort: en sökning till med längre fönster (ranking.fillWindow); fortfarande färre än
   // minCards (glest trafikerat, kväll, helg): en till med sparseFillWindow
   const fyllPa = async fonster => {
-    const fler = await gql(QUERY, { ...profileVars(ALT.profiles?.[0] || { prefs: {} }), searchWindow: fonster, first: RK.fillFirst || base.first })
-      .then(d => d.planConnection.edges.map(e => e.node)).catch(() => []);
-    for (const t of fler) if (!(t.systemNotices || []).length && !cands.has(tripKey(t))) cands.set(tripKey(t), t);
-    trips = mix([...cands.values()], opt);
+    const fler = await gql(QUERY, { ...standard(), searchWindow: fonster, first: RK.fillFirst || base.first }).then(noder).catch(() => []);
+    trips = laggTill(fler);
   };
   if (fyll && RK.fillWindow && trips.length && RANK.needsMore(trips)) await fyllPa(RK.fillWindow);
   if (fyll && RK.sparseFillWindow && trips.length && RANK.needsMin(trips)) await fyllPa(RK.sparseFillWindow);
@@ -513,11 +517,9 @@ async function routesBatch(dateTime, window = null, { tidigare = false, fyll = t
   const lang = RK.longWaitMinutes && fyll && searchTime != null
     ? [...new Set(trips.filter(t => Ranking.transferWaitMin(t) >= RK.longWaitMinutes).map(t => realTime(t.legs.at(-1).end)))].slice(0, 2) : [];
   if (lang.length) {
-    const svar = await Promise.all(lang.map(iso => gql(QUERY, { ...profileVars(ALT.profiles?.[0] || { prefs: {} }),
-      dateTime: { latestArrival: iso }, searchWindow: RK.latestWindow || "PT2H", first: 6 })
-      .then(d => d.planConnection.edges.map(e => e.node)).catch(() => [])));
-    for (const t of svar.flat()) if (!(t.systemNotices || []).length && !cands.has(tripKey(t))) cands.set(tripKey(t), t);
-    trips = mix([...cands.values()], opt);
+    const svar = await Promise.all(lang.map(iso => gql(QUERY, { ...standard(),
+      dateTime: { latestArrival: iso }, searchWindow: RK.latestWindow || "PT2H", first: 6 }).then(noder).catch(() => [])));
+    trips = laggTill(svar.flat());
   }
   return { trips, errors: ok.flatMap(r => r.routingErrors) };
 }
@@ -578,17 +580,19 @@ function render() {
   }
   const trips = [...vis].sort((a, b) => new Date(realTime(a.legs[0].start)) - new Date(realTime(b.legs[0].start)));
   let lastDay = null, html = "";
-  trips.forEach((t, i) => {
+  trips.forEach(t => {
     const day = dayLabel(t.legs[0].start.scheduledTime);
     if (day !== lastDay) { html += `<h2 class="day">${esc(day)}</h2>`; lastDay = day; }
     html += tripHtml(t, tripKey(t));
   });
   list.innerHTML = html;
+  const avNyckel = new Map(trips.map(t => [tripKey(t), t]));
   for (const el of list.querySelectorAll(".trip")) {
-    el.querySelector(".head").addEventListener("click", () => toggle(el, trips.find(t => tripKey(t) === el.dataset.key)));
+    const t = avNyckel.get(el.dataset.key);
+    el.querySelector(".head").addEventListener("click", () => toggle(el, t));
     el.addEventListener("mouseenter", () => { if (!state.open) { hoverKey = el.dataset.key; markHover(); drawTrips(); } });
     el.addEventListener("mouseleave", () => { if (!state.open && hoverKey === el.dataset.key) { hoverKey = null; markHover(); drawTrips(); } });
-    if (el.dataset.key === state.open) toggle(el, trips.find(t => tripKey(t) === el.dataset.key), true);
+    if (el.dataset.key === state.open) toggle(el, t, true);
   }
   if (!state.open) drawTrips(true);
   showLive(); startLive();
