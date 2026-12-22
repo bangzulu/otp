@@ -58,7 +58,7 @@ def avstand_till_linje(p, pts):
     bast = float("inf")
     for a, b in zip(pts, pts[1:]):
         kx = 111_320 * math.cos(math.radians(a[0]))
-        ax, ay, bx, by, px, py = 0, 0, (b[1] - a[1]) * kx, (b[0] - a[0]) * 111_320, (p[1] - a[1]) * kx, (p[0] - a[0]) * 111_320
+        bx, by, px, py = (b[1] - a[1]) * kx, (b[0] - a[0]) * 111_320, (p[1] - a[1]) * kx, (p[0] - a[0]) * 111_320
         l2 = bx * bx + by * by
         t = max(0, min(1, (px * bx + py * by) / l2)) if l2 else 0
         bast = min(bast, math.hypot(px - t * bx, py - t * by))
