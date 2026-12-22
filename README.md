@@ -44,7 +44,7 @@ make web            # fönster 2: http://localhost:8000
 ```
 
 Formulär, filter, resultatlista och detaljvy med karta är byggda efter SL:s resesök. Platsuppslaget är
-[bangzulu/typeahead](https://github.com/bangzulu/typeahead) (API på platsuppslag.fly.dev).
+[bangzulu/typeahead](https://github.com/bangzulu/typeahead), som körs i navet (API på navet-api.fly.dev/api/places).
 `web/serve.py` serverar sidan och skickar `/otp/…` vidare till OTP. Byt OTP med `OTP_URL` och platsuppslag med `PLACES_URL`.
 Kartbakgrund: med `CARTO_KEY` (i `.env` eller som Fly-secret) CARTO Positron/Dark Matter. Utan nyckel OpenStreetMaps kartbilder,
 färgade i CSS till samma stil: grå i ljust läge, mörkgrå i mörkt läge (`.karta-ljus`/`.karta-mork` i style.css).

@@ -14,7 +14,7 @@ const [UI, cfg, QUERY, FAKTA, statusInfo] = await Promise.all([
 const $ = id => document.getElementById(id);
 const TZ = "Europe/Stockholm";
 const OTP = (cfg.otp ?? "").replace(/\/$/, "");
-const PLACES = (cfg.places || "https://platsuppslag.fly.dev").replace(/\/$/, "");
+const PLACES = (cfg.places || "https://navet-api.fly.dev").replace(/\/$/, "");
 // Störningsmeddelanden som bara är avsedda för skyltar (config.json → hideAlerts) visas inte.
 const HIDE = (cfg.hideAlerts || []).map(r => ({
   header: r.header ? new RegExp(r.header, "i") : null, text: r.text ? new RegExp(r.text, "i") : null }));
