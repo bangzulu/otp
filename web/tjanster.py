@@ -9,13 +9,16 @@ import base64
 import json
 import math
 import os
+import re as _re
 import secrets
+import smtplib
 import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime
+from email.message import EmailMessage
 from zoneinfo import ZoneInfo
 
 TZ = ZoneInfo("Europe/Stockholm")   # Fly kör i UTC
@@ -336,10 +339,6 @@ def testa(body):
 # ---------------- E-post (SMTP) ----------------
 # SMTP_URL: smtps://användare:lösenord@värd:465 eller smtp://…:587 (STARTTLS). MAIL_FROM: avsändare (annars användaren).
 # Adresserna finns bara i minnet så länge resan bevakas och skrivs aldrig till loggen.
-import re as _re
-import smtplib
-from email.message import EmailMessage
-
 EPOST_RE = _re.compile(r"^[^@\s<>,;]{1,64}@[^@\s<>,;]{1,190}\.[a-z]{2,}$", _re.I)
 SMTP_URL = os.environ.get("SMTP_URL", "").strip()
 MAIL_FROM = os.environ.get("MAIL_FROM", "").strip()

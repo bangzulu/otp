@@ -22,7 +22,7 @@ from functools import partial
 from byte import Laddare, annotera
 import tjanster
 
-ROOT = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.realpath(__file__))
 OTP_URL = os.environ.get("OTP_URL", "http://localhost:8080").rstrip("/")
 PLACES_URL = os.environ.get("PLACES_URL", "https://navet-api.fly.dev").rstrip("/")
 PORT = int(os.environ.get("WEB_PORT", "8000"))
@@ -119,6 +119,9 @@ def deviations():
             return None
         return _dev["data"]
 HOST = os.environ.get("HOST", "127.0.0.1")
+TEXTTYPER = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
+             ".json": "application/json", ".graphql": "text/plain; charset=utf-8", ".webmanifest": "application/manifest+json",
+             ".svg": "image/svg+xml"}
 
 # Stationsindex (hissar, rulltrappor, perronger ur OSM) för att beskriva var bytena sker, se byte.py
 STATIONER = Laddare(
@@ -194,31 +197,19 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         _senast["anrop"] = time.time()
         if self.path.split("?")[0] in ("/", "/index.html", "/config.json"):
             vack()
-        if self.path.split("?")[0] == "/config.json":
+        sokvag = self.path.split("?")[0]
+        if sokvag.endswith((".py", ".pyc")) or "__pycache__" in sokvag:   # serverns egen kod serveras inte
+            self.send_error(404)
+        elif sokvag == "/config.json":
             with open(os.path.join(ROOT, "config.json"), encoding="utf-8") as f:
                 cfg = json.load(f)
             cfg.update({"otp": "", "places": PLACES_URL, "cartoKey": CARTO_KEY})
-            body = json.dumps(cfg, ensure_ascii=False).encode()
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
-        elif self.path.split("?")[0] == "/api/status":
-            body = json.dumps(graph_status()).encode()
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
-        elif self.path.split("?")[0] == "/api/deviations":
+            self.svara(200, cfg)
+        elif sokvag == "/api/status":
+            self.svara(200, graph_status())
+        elif sokvag == "/api/deviations":
             data = deviations()
-            body = json.dumps({"ok": data is not None, "messages": data or []}, ensure_ascii=False).encode()
-            self.send_response(200 if data is not None else 503)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
+            self.svara(200 if data is not None else 503, {"ok": data is not None, "messages": data or []})
         elif self.path.startswith("/otp/"):
             self.proxy()
         elif self.path.startswith("/api/vader"):
@@ -227,16 +218,37 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self.svara(200, {"nyckel": tjanster.vapid_public(), "epost": tjanster.epost_finns()})
         elif self.path.startswith("/api/dela/"):
             self.svara(*tjanster.dela_hamta(self.path[10:].split("?")[0]))
-        else:
+        elif not self.statisk(sokvag):
             super().do_GET()
 
-    def svara(self, status, data):
-        body = json.dumps(data, ensure_ascii=False).encode()
+    def skicka(self, status, body, typ="application/json"):
+        """Skickar svaret, gzip-komprimerat när klienten klarar det och svaret är stort (OTP-svar, app.js …)."""
+        gz = len(body) > 1024 and "gzip" in (self.headers.get("Accept-Encoding") or "")
+        if gz:
+            body = gzip.compress(body, 6)
         self.send_response(status)
-        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Type", typ)
+        if gz:
+            self.send_header("Content-Encoding", "gzip")
+            self.send_header("Vary", "Accept-Encoding")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+
+    def svara(self, status, data):
+        self.skicka(status, json.dumps(data, ensure_ascii=False).encode())
+
+    def statisk(self, sokvag):
+        """Textfiler (html, js, css, json …) komprimeras; övrigt (bilder) sköts av SimpleHTTPRequestHandler."""
+        typ = TEXTTYPER.get(os.path.splitext(sokvag)[1] or ".html")
+        fil = os.path.realpath(os.path.join(ROOT, urllib.parse.unquote(sokvag).lstrip("/") or "index.html"))
+        if os.path.isdir(fil):
+            fil = os.path.join(fil, "index.html")
+        if not typ or not fil.startswith(ROOT + os.sep) or not os.path.isfile(fil):
+            return False
+        with open(fil, "rb") as f:
+            self.skicka(200, f.read(), typ)
+        return True
 
     def json_in(self):
         n = int(self.headers.get("Content-Length") or 0)
@@ -302,11 +314,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                         body = json.dumps(svar, ensure_ascii=False).encode()
             except Exception as e:  # noqa: BLE001 – beskrivningarna är ett tillägg, resan ska alltid fram
                 print(f"Kunde inte beskriva bytena: {e}", flush=True)
-        self.send_response(status)
-        self.send_header("Content-Type", headers.get("Content-Type", "application/json"))
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
+        self.skicka(status, body, headers.get("Content-Type", "application/json"))
 
     def log_message(self, fmt, *args):
         if not self.path.startswith(("/otp/", "/config.json", "/healthz")) or "50" in str(args[1:2]):
@@ -316,6 +324,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 if __name__ == "__main__":
     srv = http.server.ThreadingHTTPServer((HOST, PORT), partial(Handler, directory=ROOT))
     threading.Thread(target=_vakt, daemon=True).start()
+    # Stationsindexet laddas direkt i bakgrunden, så att första sökningen efter en kallstart inte väntar på nedladdningen
+    threading.Thread(target=STATIONER.hamta, daemon=True).start()
     tjanster.starta(OTP_URL, lambda: _senast.update(anrop=time.time()))
     print(f"Resesök: http://localhost:{PORT}  (OTP: {OTP_URL}, platsuppslag: {PLACES_URL})")
     try:
