@@ -35,7 +35,10 @@ jobs:
           for a in sl-otp resesok; do flyctl status -a $a > /dev/null 2>&1 || flyctl apps create $a --org personal; done
 
       # OTP: nattens image (graf inbakad) från ghcr.io → Flys register → deploy. Bara privat Flycast-adress.
+      # Budgetvakten (navet/budget.yml) kan ha spärrat sl-otp månaden ut: resesöket deployas ändå
       - name: OTP
+        id: otp
+        continue-on-error: true
         run: |
           echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
           docker pull ghcr.io/bangzulu/otp:latest
@@ -82,6 +85,7 @@ jobs:
           fi
 
       - name: Röktest live (startar OTP)
+        continue-on-error: ${{ steps.otp.outcome == 'failure' }}
         run: |
           U=https://resesok.fly.dev
           for i in $(seq 1 12); do curl -fsS -o /dev/null --max-time 20 "$U/" && break; sleep 10; done
