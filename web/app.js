@@ -1359,7 +1359,7 @@ function renderFollow() {
       : `Beräknad ankomst <strong>${hhmm(realTime(last.end))}</strong> till ${esc(follow.rec.to || last.to.name)}${follow.fel ? ` · ${esc(follow.fel)}` : ""}`);
   }
   const rec = follow.rec, av = rec.avis || {};
-  set("avis-btn", `${BELL_SVG}${av.webb || av.epost ? "Aviseringar på" : "Aviseringar"}`);
+  set("avis-btn", `${BELL_SVG}${av.webb || av.epost || av.ntfy ? "Aviseringar på" : "Aviseringar"}`);
   set("dela-btn", `${SHARE_SVG}${rec.dela ? "Dela igen" : "Dela resan"}`);
   $("fl-dela").hidden = !rec.dela;
   if (rec.dela && $("dela-url").value !== delaUrl(rec.dela.id)) $("dela-url").value = delaUrl(rec.dela.id);
@@ -1500,6 +1500,22 @@ function renderInst() {
       <div><button type="submit" class="secondary">Spara plats</button></div>
       <p class="formerror" id="plats-fel" role="alert" hidden></p>
     </form>
+    <h2 class="mine-h">Aviseringar via ntfy</h2>
+    <p class="mine-intro">Med appen <a href="https://ntfy.sh/" target="_blank" rel="noopener">ntfy</a> får du besked om sparade resor och störningar på dina linjer, även när sidan är stängd. Ämnet fungerar som ett lösenord: välj ett som är svårt att gissa.</p>
+    <form class="ntfy-form" id="ntfy-form" novalidate>
+      <div class="field"><label for="ntfy-amne">Ämne</label><input id="ntfy-amne" maxlength="64" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(ntfyVal()?.amne || "")}" aria-describedby="ntfy-amne-tips"></div>
+      <p class="fl-note" id="ntfy-amne-tips">6–64 tecken: bokstäver a–z, siffror, - och _.</p>
+      <details class="ntfy-mer"><summary>Egen ntfy-server</summary>
+        <div class="field"><label for="ntfy-server">Server</label><input id="ntfy-server" type="url" inputmode="url" value="${esc(ntfyVal()?.server || "https://ntfy.sh")}"></div></details>
+      <div class="avis-knappar"><button type="submit" class="secondary">Spara</button>
+        <button type="button" class="link" id="ntfy-slump">Skapa ett nytt ämne</button>
+        ${ntfyVal() ? `<button type="button" class="link" id="ntfy-test">Skicka ett provmeddelande</button>` : ""}</div>
+      ${ntfyVal() ? `<p class="fl-note">Prenumerera i ntfy-appen på ämnet <strong>${esc(ntfyVal().amne)}</strong>, eller öppna <a href="${esc(ntfyVal().server)}/${esc(ntfyVal().amne)}" target="_blank" rel="noopener">${esc(ntfyVal().server.replace(/^https:\/\//, ""))}/${esc(ntfyVal().amne)}</a>.</p>` : ""}
+      <p class="fl-note" id="ntfy-ok" role="status"></p>
+    </form>
+    <h2 class="mine-h">Bevakade linjer</h2>
+    <div id="linjebev">${loadJson(LINJEBEV_KEY, []).length ? `<p class="loading">Hämtar bevakningarna …</p>`
+      : `<p class="mine-intro">Inga ännu. Öppna en sparad resa, välj Aviseringar och Bevaka linjerna.</p>`}</div>
     <h2 class="mine-h">När du söker resor</h2>
     <form class="profil" id="profil">
       <fieldset><legend>Gånghastighet</legend><div class="radios">${Object.entries(FART).map(([k, [n]]) =>
@@ -1536,6 +1552,7 @@ function renderInst() {
   for (const b of m.querySelectorAll(".plats-bort")) b.addEventListener("click", () => {
     saveJson(PLATS_KEY, platser().filter((_, i) => i !== +b.dataset.i)); renderInst(); m.querySelector("h1").focus();
   });
+  kopplaNtfy(); renderLinjebev();
   $("profil").addEventListener("change", () => {
     const f = $("profil");
     const np = { fart: f.querySelector("input[name=fart]:checked")?.value || "", stegfritt: f.stegfritt.checked, undvikBuss: f.undvikBuss.checked,
@@ -1800,13 +1817,14 @@ async function resaForServer(rec) {
     const d = await gql(`{ ${pats.map((p, i) => `p${i}: pattern(id: ${JSON.stringify(p)}) { code stops { gtfsId name lat lon } }`).join(" ")} }`).catch(() => null);
     for (const p of Object.values(d || {})) if (p) live.stops.set(p.code, p.stops);
   }
-  return { id: rec.id, url: `${location.pathname}#resa=${rec.id}`, legs: t.legs.map(l => {
+  return { id: rec.id, url: `${location.pathname}#resa=${rec.id}`, typer: avisTyper(rec), legs: t.legs.map(l => {
     const stops = (l.trip?.pattern?.code && live.stops.get(l.trip.pattern.code)) || [];
     const bi = stops.findIndex(x => x.gtfsId === l.from.stop?.gtfsId);
     const ai = stops.findIndex((x, i) => i > bi && x.gtfsId === l.to.stop?.gtfsId);
     return { id: l.id, transit: !!l.transitLeg, slag: l.transitLeg ? lineInfo(l).name : "", linje: l.transitLeg ? lineInfo(l).n : "",
       mot: l.headsign || l.to.name, from: l.from.name, to: l.to.name, start: ms(l.start.scheduledTime), end: ms(l.end.scheduledTime),
-      sek: Math.round(l.duration || 0), pattern: l.trip?.pattern?.code || null, trip: l.trip?.gtfsId || null, bi: bi >= 0 ? bi : null, ai: ai >= 0 ? ai : null };
+      sek: Math.round(l.duration || 0), pattern: l.trip?.pattern?.code || null, trip: l.trip?.gtfsId || null, bi: bi >= 0 ? bi : null, ai: ai >= 0 ? ai : null,
+      mode: l.mode, hpl: l.transitLeg ? strackHpl(l) : [] };
   }) };
 }
 const postJson = (url, body, method = "POST") => fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
@@ -1838,25 +1856,92 @@ async function bevakaEpost(rec, adress, bekrafta) {
   await postJson("api/push/bevaka", { sub: { epost: adress }, resa });
   if (bekrafta) await postJson("api/push/testa", { sub: { epost: adress } });
 }
+// ntfy: servern skickar till ämnet som är valt under Inställningar. Ämnet sparas på resan, så ett byte av ämne gäller nya val.
+async function bevakaNtfy(rec, ntfy, bekrafta) {
+  if (!rec.dela || rec.dela.slut < Date.now()) {
+    const r = await postJson("api/dela", { resa: delbar(rec), slut: tripEnd(rec.trip) });
+    rec.dela = { id: r.id, nyckel: r.nyckel, slut: r.slut };
+  }
+  await postJson("api/push/bevaka", { sub: { ntfy }, resa: { ...await resaForServer(rec), url: delaUrl(rec.dela.id) } });
+  if (bekrafta) await postJson("api/push/testa", { sub: { ntfy } });
+}
 function aterregistrera(rec) {
   if (tripEnd(rec.trip) < Date.now()) return;
   if (rec.push && pushHar() && Notification.permission === "granted") bevakaResa(rec, false).catch(() => {});
   if (rec.avis?.epost) bevakaEpost(rec, rec.avis.epost, false).catch(() => {});
+  if (rec.avis?.ntfy) bevakaNtfy(rec, rec.avis.ntfy, false).catch(() => {});
 }
 function slutaAvisera(rec) {
   if (!rec) return;
   if (rec.push) slutaBevaka(rec);
   if (rec.avis?.epost) postJson("api/push/sluta", { sub: { epost: rec.avis.epost }, id: rec.id }).catch(() => {});
+  if (rec.avis?.ntfy) postJson("api/push/sluta", { sub: { ntfy: rec.avis.ntfy }, id: rec.id }).catch(() => {});
 }
+
+// Vilka besked resan ska ge (standard: alla)
+const AVIS_TYPER = [
+  ["ga", "Dags att gå och fordonet närmar sig"],
+  ["andring", "Ändringar: inställt, försenat, byte som inte hinns"],
+  ["storning", "Störningar på resans linjer och sträckor"],
+  ["byte", "Kliv av och byt (vid varje byte)"],
+];
+const avisTyper = rec => rec.avis?.typer || ["ga", "andring", "storning", "byte"];
+
+// Hållplatserna på sträckan (påstigning till avstigning), för att matcha störningar
+function strackHpl(l) {
+  const stops = (l.trip?.pattern?.code && live.stops.get(l.trip.pattern.code)) || [];
+  const bi = stops.findIndex(x => x.gtfsId === l.from.stop?.gtfsId);
+  const ai = stops.findIndex((x, i) => i > bi && x.gtfsId === l.to.stop?.gtfsId);
+  if (bi >= 0 && ai > bi) return stops.slice(bi, ai + 1).map(x => x.name);
+  return [l.from.name, ...(l.intermediatePlaces || []).map(p => p.name), l.to.name];
+}
+
+// ---------- ntfy och linjebevakningar (navet) ----------
+// ntfy-ämnet sparas i webbläsaren. Linjebevakningarna ligger i navet; här sparas bara id och nyckel.
+const NTFY_KEY = "resesok.ntfy", LINJEBEV_KEY = "resesok.linjebevakningar";
+const ntfyVal = () => { const n = loadJson(NTFY_KEY, null); return n?.amne ? n : null; };
+const nyttAmne = () => "resesok-" + [...crypto.getRandomValues(new Uint8Array(9))].map(b => b.toString(36).padStart(2, "0")).join("").slice(0, 14);
+const NAVET_SLAG = { SUBWAY: "metro", RAIL: "train", MONORAIL: "train", TRAM: "tram", BUS: "bus", COACH: "bus", TROLLEYBUS: "bus", FERRY: "ferry" };
+const DAGAR = ["mån", "tis", "ons", "tor", "fre", "lör", "sön"];
+const navetJson = (vag, body, method = "POST", nyckel) => fetch(`${NAVET}${vag}`, {
+  method, headers: { "Content-Type": "application/json", ...(nyckel ? { "x-nyckel": nyckel } : {}) }, body: body ? JSON.stringify(body) : undefined,
+}).then(async r => { const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.fel || `navet svarade ${r.status}`); return d; });
+const hhmmMin = m => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+const minuter = d => { const p = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Stockholm", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(d).split(":"); return +p[0] * 60 + +p[1]; };
+
+/** Linjebevakning för resans linjer och sträckor, med förslag på dagar och tider. */
+function linjeForslag(rec) {
+  const legs = rec.trip.legs.filter(l => l.transitLeg && NAVET_SLAG[l.mode] && /^[\w-]{1,12}$/.test(String(lineInfo(l).n)));
+  const strackor = legs.map(l => ({ linje: `${NAVET_SLAG[l.mode]}:${lineInfo(l).n}`, namn: `${lineInfo(l).name} ${lineInfo(l).n}`, hallplatser: strackHpl(l) }));
+  const start = new Date(ms(rec.trip.legs[0].start.scheduledTime)), slut = new Date(tripEnd(rec.trip));
+  const vd = (start.getDay() + 6) % 7 + 1;
+  const fran = Math.max(0, minuter(start) - 15), till = Math.min(23 * 60 + 59, Math.max(fran + 1, minuter(slut) + 10));
+  return { namn: `${rec.from || legs[0]?.from.name || ""} – ${rec.to || legs.at(-1)?.to.name || ""}`.slice(0, 60), strackor,
+    dagar: vd <= 5 ? [1, 2, 3, 4, 5] : [vd], fran: hhmmMin(fran), till: hhmmMin(till) };
+}
+function bevakFormHtml(b, id) {
+  return `<fieldset class="bev-dagar"><legend>Dagar</legend><div class="checks">${DAGAR.map((d, i) =>
+      `<label class="check"><input type="checkbox" name="dag" value="${i + 1}"${b.dagar.includes(i + 1) ? " checked" : ""}><span>${d}</span></label>`).join("")}</div></fieldset>
+    <div class="grid3">
+      <div class="field"><label for="${id}-fran">Från klockan</label><input type="time" id="${id}-fran" name="fran" value="${esc(b.fran)}" required></div>
+      <div class="field"><label for="${id}-till">Till klockan</label><input type="time" id="${id}-till" name="till" value="${esc(b.till)}" required></div>
+    </div>`;
+}
+const lasBevakForm = f => ({ dagar: [...f.querySelectorAll("input[name=dag]:checked")].map(x => +x.value), fran: f.fran.value, till: f.till.value });
 
 async function renderAvis() {
   const box = $("fl-avis"), rec = follow.rec, av = rec.avis || {};
   const info = await serverInfo();
   const stod = pushHar() ? "Fungerar även när sidan är stängd." : "Visas här medan sidan är öppen.";
   box.innerHTML = `<h2 class="mine-h" tabindex="-1">Aviseringar för resan</h2>
-    <p class="fl-note">Besked när det är dags att gå, när fordonet är två hållplatser bort, när du ska kliva av och om något ändras (inställt, försenat, byte som inte hinns).</p>
+    <fieldset class="avis-typer" id="avis-typer"><legend>Besked om</legend><div class="checks avis-lista">${AVIS_TYPER.map(([k, n]) =>
+      `<label class="check"><input type="checkbox" name="typ" value="${k}"${avisTyper(rec).includes(k) ? " checked" : ""}><span>${n}</span></label>`).join("")}</div></fieldset>
+    <h3 class="avis-h">Skicka till</h3>
     <label class="check"><input type="checkbox" id="avis-webb"${av.webb ? " checked" : ""}><span>I webbläsaren</span></label>
     <p class="fl-note avis-under">${stod}</p>
+    ${ntfyVal() ? `<label class="check"><input type="checkbox" id="avis-ntfy"${av.ntfy ? " checked" : ""}><span>Till ntfy</span></label>
+      <p class="fl-note avis-under">Ämnet ${esc((av.ntfy || ntfyVal()).amne)}. Fungerar i ntfy-appen även när sidan är stängd.</p>`
+    : `<p class="fl-note">Vill du få beskeden i appen ntfy? <a href="#installningar">Välj ett ntfy-ämne under Inställningar</a>.</p>`}
     ${info.epost ? `<form class="avis-epost" id="avis-epost-form" novalidate>
       <div class="field"><label for="avis-epost">Till e-post</label><input type="email" id="avis-epost" autocomplete="email" inputmode="email" value="${esc(av.epost || "")}"></div>
       <div class="avis-knappar"><button type="submit" class="secondary">${av.epost ? "Byt adress" : "Skicka till e-post"}</button>
@@ -1864,8 +1949,34 @@ async function renderAvis() {
     </form>
     <p class="fl-note">Adressen används bara för den här resan och glöms när resan är slut.</p>`
     : `<p class="fl-note">Aviseringar via e-post är inte inställda på servern ännu.</p>`}
-    <p class="fl-note" id="avis-status" role="status"></p>`;
+    <p class="fl-note" id="avis-status" role="status"></p>
+    <h3 class="avis-h">Störningar på linjerna varje vecka</h3>
+    ${linjeHtml(rec)}`;
   const status = t => { $("avis-status").textContent = t; };
+  $("avis-typer").addEventListener("change", e => {
+    const val = [...$("avis-typer").querySelectorAll("input:checked")].map(x => x.value);
+    if (!val.length) { e.target.checked = true; status("Välj minst en sorts besked."); return; }
+    rec.avis = { ...(rec.avis || {}), typer: val };
+    sparaRec(rec); aterregistrera(rec);
+    status("Sparat.");
+  });
+  $("avis-ntfy")?.addEventListener("change", async e => {
+    const knapp = e.target; knapp.disabled = true;
+    try {
+      if (knapp.checked) {
+        const n = ntfyVal();
+        await bevakaNtfy(rec, n, true);
+        rec.avis = { ...(rec.avis || {}), ntfy: n };
+        status(`Klart. Ett provmeddelande är skickat till ${n.amne}.`);
+      } else {
+        slutaAvisera({ id: rec.id, avis: { ntfy: rec.avis.ntfy } });
+        rec.avis = { ...(rec.avis || {}), ntfy: null };
+        status("Inga fler besked till ntfy för den här resan.");
+      }
+    } catch (x) { knapp.checked = !knapp.checked; status(`Det gick inte: ${x.message}`); }
+    finally { knapp.disabled = false; sparaRec(rec); renderFollow(); }
+  });
+  kopplaLinjeForm(rec, status);
   $("avis-webb").addEventListener("change", async e => {
     const on = e.target.checked;
     rec.avis = { ...(rec.avis || {}), webb: on };
@@ -1902,8 +2013,95 @@ async function renderAvis() {
   });
 }
 
+// Inställningar: ntfy-ämne och listan över linjebevakningar
+function kopplaNtfy() {
+  const ok = t => { $("ntfy-ok").textContent = t; };
+  $("ntfy-slump").addEventListener("click", () => { $("ntfy-amne").value = nyttAmne(); ok("Nytt ämne skapat. Spara för att använda det."); $("ntfy-amne").focus(); });
+  $("ntfy-form").addEventListener("submit", e => {
+    e.preventDefault();
+    const amne = $("ntfy-amne").value.trim(), server = ($("ntfy-server").value.trim() || "https://ntfy.sh").replace(/\/+$/, "");
+    if (!amne) { localStorage.removeItem(NTFY_KEY); renderInst(); $("ntfy-ok").textContent = "Ämnet är borttaget."; $("ntfy-amne").focus(); return; }
+    if (!/^[\w-]{6,64}$/.test(amne)) { ok("Ämnet ska vara 6–64 tecken: bokstäver a–z, siffror, - och _."); $("ntfy-amne").focus(); return; }
+    if (!/^https:\/\/[\w.-]+(:\d+)?(\/[\w.-]+)*$/.test(server)) { ok("Servern måste vara en https-adress."); $("ntfy-server").focus(); return; }
+    saveJson(NTFY_KEY, { server, amne });
+    renderInst(); $("ntfy-ok").textContent = "Sparat. Gäller nya val; bevakningar som redan finns behåller sitt ämne."; $("ntfy-amne").focus();
+  });
+  $("ntfy-test")?.addEventListener("click", async e => {
+    e.target.setAttribute("aria-busy", "true");
+    try { await navetJson("/v1/bevakningar/testa", { ntfy: ntfyVal() }); ok("Skickat. Syns det i ntfy fungerar det."); }
+    catch (x) { ok(`Det gick inte: ${x.message}`); }
+    finally { e.target.removeAttribute("aria-busy"); }
+  });
+}
+async function renderLinjebev() {
+  const lista = loadJson(LINJEBEV_KEY, []), box = $("linjebev");
+  if (!lista.length) return;
+  // navet kan behöva starta (kallstart): det kan ta en stund
+  const svar = await Promise.all(lista.map(x => navetJson(`/v1/bevakningar/${x.id}`, null, "GET", x.nyckel)
+    .then(b => ({ ...x, b }), err => ({ ...x, fel: err.message }))));
+  if (!box.isConnected) return;
+  const borta = svar.filter(x => x.fel === "finns inte");
+  if (borta.length) saveJson(LINJEBEV_KEY, lista.filter(x => !borta.some(y => y.id === x.id)));
+  const kvar = svar.filter(x => x.fel !== "finns inte");
+  if (!kvar.length) { box.innerHTML = `<p class="mine-intro">Inga ännu. Öppna en sparad resa, välj Aviseringar och Bevaka linjerna.</p>`; return; }
+  box.innerHTML = `<ul class="linjebev">${kvar.map(x => x.b ? `<li>
+      <p><strong>${esc(x.b.namn || x.b.strackor.map(s => s.namn).join(", "))}</strong></p>
+      <p class="muted">${esc(x.b.strackor.map(s => `${s.namn} ${s.hallplatser[0] || ""}–${s.hallplatser.at(-1) || ""}`).join(", "))}</p>
+      <p class="muted">${esc(x.b.dagar.map(d => DAGAR[d - 1]).join(", "))} ${esc(x.b.fran)}–${esc(x.b.till)} · till ${esc(x.b.ntfy.amne)}</p>
+      <details><summary>Ändra dagar och tider</summary><form class="bev-form" data-id="${esc(x.id)}" novalidate>${bevakFormHtml(x.b, `bev-${esc(x.id)}`)}
+        <div class="avis-knappar"><button type="submit" class="secondary">Spara</button></div></form></details>
+      <button type="button" class="link bev-bort" data-id="${esc(x.id)}">Ta bort<span class="sr"> bevakningen ${esc(x.b.namn || "")}</span></button></li>`
+    : `<li><p>Bevakningen kunde inte hämtas: ${esc(x.fel)}.</p><button type="button" class="link bev-bort" data-id="${esc(x.id)}">Ta bort</button></li>`).join("")}</ul>
+    <p class="fl-note" id="linjebev-ok" role="status"></p>`;
+  const nyckel = id => lista.find(x => x.id === id)?.nyckel;
+  const ok = t => { $("linjebev-ok").textContent = t; };
+  for (const f of box.querySelectorAll(".bev-form")) f.addEventListener("submit", async e => {
+    e.preventDefault();
+    const val = lasBevakForm(f), b = svar.find(x => x.id === f.dataset.id).b;
+    if (!val.dagar.length) { ok("Välj minst en dag."); return; }
+    try { await navetJson(`/v1/bevakningar/${f.dataset.id}`, { ...b, ...val }, "PUT", nyckel(f.dataset.id)); ok("Sparat."); await renderLinjebev(); }
+    catch (x) { ok(`Det gick inte: ${x.message}`); }
+  });
+  for (const k of box.querySelectorAll(".bev-bort")) k.addEventListener("click", async () => {
+    await navetJson(`/v1/bevakningar/${k.dataset.id}`, null, "DELETE", nyckel(k.dataset.id)).catch(() => {});
+    saveJson(LINJEBEV_KEY, loadJson(LINJEBEV_KEY, []).filter(x => x.id !== k.dataset.id));
+    await renderLinjebev(); $("mine").querySelector("h1").focus();
+    if (!loadJson(LINJEBEV_KEY, []).length) box.innerHTML = `<p class="mine-intro">Bevakningen är borttagen.</p>`;
+  });
+}
+
+// Återkommande bevakning av resans linjer (i navet, till ntfy)
+function linjeHtml(rec) {
+  const finns = loadJson(LINJEBEV_KEY, []).find(x => x.resa === rec.id);
+  if (finns) return `<p class="fl-note">Linjerna bevakas. <a href="#installningar">Ändra eller ta bort under Inställningar</a>.</p>`;
+  if (!ntfyVal()) return `<p class="fl-note">Trafikhindrande störningar på resans linjer och sträckor, de dagar och tider du reser. Kräver ett ntfy-ämne, <a href="#installningar">välj det under Inställningar</a>.</p>`;
+  const b = linjeForslag(rec);
+  if (!b.strackor.length) return `<p class="fl-note">Resan har inga linjer som går att bevaka.</p>`;
+  return `<form class="bev-form" id="bev-ny" novalidate>
+    <p class="fl-note">Trafikhindrande störningar på ${esc(b.strackor.map(x => x.namn).join(", "))}, bara på din sträcka och de dagar och tider du reser (cirka 05–24). Skickas till ntfy.</p>
+    ${bevakFormHtml(b, "bev-ny")}
+    <div><button type="submit" class="secondary">Bevaka linjerna</button></div>
+  </form>`;
+}
+function kopplaLinjeForm(rec, status) {
+  $("bev-ny")?.addEventListener("submit", async e => {
+    e.preventDefault();
+    const val = lasBevakForm(e.target), knapp = e.submitter;
+    if (!val.dagar.length) { status("Välj minst en dag."); return; }
+    knapp?.setAttribute("aria-busy", "true");
+    try {
+      const r = await navetJson("/v1/bevakningar", { ...linjeForslag(rec), ...val, ntfy: ntfyVal() });
+      saveJson(LINJEBEV_KEY, [...loadJson(LINJEBEV_KEY, []), { id: r.id, nyckel: r.nyckel, resa: rec.id, namn: r.namn }]);
+      await renderAvis();
+      status(`Linjerna bevakas ${val.fran}–${val.till}. Störningar skickas till ntfy.`);
+    } catch (x) { status(`Det gick inte: ${x.message}`); }
+    finally { knapp?.removeAttribute("aria-busy"); }
+  });
+}
+
 // Aviseringar i sidan (alla webbläsare, även iPhone utan hemskärm): samma händelser som servern skickar.
 const AVISERAT_KEY = "resesok.aviserat";
+const AVIS_TYP = { ga: "ga", nara: "ga", inst: "andring", sen: "andring", byte: "andring", av: "byte" };
 function lokalaHandelser(t) {
   const now = Date.now(), legs = t.legs, out = [];
   const namn = l => `${lineInfo(l).name} ${lineInfo(l).n}`;
@@ -1931,8 +2129,9 @@ function lokalaAviseringar() {
     if (!r.avis?.webb || tripEnd(r.trip) + 10 * 60_000 < Date.now()) continue;
     const t = follow?.id === r.id && follow.trip ? follow.trip : r.trip;
     const s = new Set(sent[r.id] || []);
+    const typer = avisTyper(r);
     for (const [k, h, d] of lokalaHandelser(t)) {
-      if (s.has(k)) continue;
+      if (s.has(k) || !typer.includes(AVIS_TYP[k.match(/^[a-z]+/)[0]] || "andring")) continue;
       s.add(k); andrat = true;
       // Med Web Push kommer beskedet från servern när sidan är dold; i sidan visas det alltid
       if (!document.hidden) visaToast(h, d, r.id);

@@ -120,6 +120,16 @@ _bevak = {}          # "endpoint|resans id" -> {"sub", "resa", "skickat": set, "
 _lock = threading.Lock()
 _stops = {}          # pattern-kod -> [(lat, lon)]
 OTP = {"url": ""}
+NAVET = os.environ.get("NAVET", "https://navet-api.fly.dev").rstrip("/")
+
+# Händelsetyper som användaren väljer bland. Nyckelns prefix avgör typen.
+TYPER = ("ga", "andring", "byte", "storning")
+STANDARD_TYPER = ("ga", "andring", "byte")
+_TYP = {"ga": "ga", "nara": "ga", "inst": "andring", "sen": "andring", "byte": "andring", "av": "byte", "stor": "storning"}
+
+
+def typ(nyckel):
+    return _TYP.get(_re.match(r"[a-z]+", nyckel).group(0), "andring")
 
 
 def _otp(query):
@@ -212,6 +222,55 @@ def _handelser(resa, rt, fordon, now):
     return ut
 
 
+# ---- Störningar på resans linjer och sträckor (SL:s meddelanden via navet) ----
+_alerts = {"t": 0, "d": []}
+# Hållplatsändringar räknas bara där man kliver på eller av (samma regel som navets linjebevakningar)
+HPL_ANDRING = _re.compile(r"hållplats\S*\s.*\b(flyttad|indragen|avstängd|inställd)|indrag(en|na) hållplats", _re.I)
+# OTP:s trafikslag → navets (lokalbanor kan vara tram eller train hos SL)
+SLAG = {"SUBWAY": {"metro"}, "RAIL": {"train"}, "MONORAIL": {"train"}, "TRAM": {"tram", "train"}, "BUS": {"bus"},
+        "COACH": {"bus"}, "TROLLEYBUS": {"bus"}, "FERRY": {"ferry"}}
+
+
+def _norm_hpl(s):
+    s = _re.sub(r"\s+(station|stn)$", "", str(s or "").lower())
+    return _re.sub(r"[^a-zåäöéü0-9]+", " ", s).strip()
+
+
+def _hamta_alerts(now):
+    if now - _alerts["t"] > 60000:
+        try:
+            with urllib.request.urlopen(NAVET + "/v1/alerts?kategori=trafik", timeout=30) as r:
+                d = json.loads(r.read())
+            _alerts["d"] = (d.get("storningar") or []) if d.get("tillganglig", True) else []
+            _alerts["t"] = now
+        except Exception as e:  # noqa: BLE001
+            print(f"Störningar: {e}", flush=True)
+    return _alerts["d"]
+
+
+def _storningar(resa, alerts, now):
+    """Trafikhindrande störningar på resans ben, som (nyckel, rubrik, text)."""
+    ut = []
+    for i, l in enumerate(resa["legs"]):
+        if not l.get("transit") or now > l["end"]:
+            continue
+        slag, nr = SLAG.get(l.get("mode"), set()), str(l.get("linje", ""))
+        hpl = [_norm_hpl(h) for h in (l.get("hpl") or [l.get("from"), l.get("to")])]
+        for a in alerts:
+            if a.get("kategori") != "trafik" or a.get("enskild_avgang"):
+                continue
+            if not any(str(x.get("nummer")) == nr and x.get("trafikslag") in slag for x in a.get("linjer") or []):
+                continue
+            if (a.get("fran") or 0) * 1000 > l["end"] or (a.get("till") and a["till"] * 1000 < l["start"]):
+                continue
+            andring = bool(HPL_ANDRING.search(a.get("rubrik") or ""))
+            delar = [hpl[0], hpl[-1]] if andring else hpl
+            omr = [_norm_hpl(o.get("namn")) for o in a.get("stopomraden") or []]
+            if (any(o in delar for o in omr) if omr else not andring):
+                ut.append((f"stor{i}-{a.get('id')}", f"{_namn(l)}: {a.get('rubrik') or 'störning'}", a.get("text") or ""))
+    return ut
+
+
 def _kontrollera(w, now):
     resa = w["resa"]
     legs = resa["legs"]
@@ -250,7 +309,10 @@ def _kontrollera(w, now):
             if st and v:
                 v = max(v, key=lambda v: v.get("lastUpdate") or 0)
                 fordon[i] = _pos_on(st, (v["lat"], v["lon"]))
-    return _handelser(resa, rt, {k: v for k, v in fordon.items() if v is not None}, now)
+    ut = _handelser(resa, rt, {k: v for k, v in fordon.items() if v is not None}, now)
+    if "storning" in w["typer"]:
+        ut += _storningar(resa, _hamta_alerts(now), now)
+    return [h for h in ut if typ(h[0]) in w["typer"]]
 
 
 def _vakt(hall_vaken):
@@ -273,7 +335,7 @@ def _vakt(hall_vaken):
                         continue
                     w["skickat"].add(key)
                     st = skicka_till(w["sub"], {"title": rubrik, "body": text, "tag": f"{w['resa'].get('id', '')}-{key}",
-                                           "url": w["resa"].get("url", "")})
+                                           "url": w["resa"].get("url", ""), "prio": 4 if typ(key) in ("andring", "storning") else 3})
                     if st in (404, 410):        # prenumerationen finns inte längre: ta bort alla dess resor
                         with _lock:
                             for k in [k for k in _bevak if k.startswith(_adress(w["sub"]) + "|")]:
@@ -284,7 +346,9 @@ def _vakt(hall_vaken):
 
 
 def _adress(sub):
-    """Kanalens adress: push-endpoint eller mailto:adress."""
+    """Kanalens adress: push-endpoint, mailto:adress eller ntfy-server/ämne."""
+    if sub.get("ntfy"):
+        return f"ntfy:{_ntfy_server(sub)}/{sub['ntfy'].get('amne', '')}"
     return f"mailto:{sub['epost'].lower()}" if sub.get("epost") else sub.get("endpoint", "")
 
 
@@ -293,12 +357,16 @@ def _nyckel(sub, resa_id):
 
 
 def _giltig(sub):
+    if sub.get("ntfy"):
+        return bool(NTFY_SERVER_RE.match(_ntfy_server(sub)) and NTFY_AMNE_RE.match(sub["ntfy"].get("amne") or ""))
     if sub.get("epost"):
         return bool(EPOST_RE.match(sub["epost"])) and epost_finns()
     return bool(sub.get("endpoint") and (sub.get("keys") or {}).get("p256dh") and VAPID)
 
 
 def skicka_till(sub, data):
+    if sub.get("ntfy"):
+        return skicka_ntfy(sub, data)
     if sub.get("epost"):
         return skicka_epost(sub["epost"], data)
     return skicka(sub, data)
@@ -312,12 +380,15 @@ def bevaka(body):
         slut = max(int(l["end"]) for l in resa["legs"]) + 15 * 60000
     except (KeyError, TypeError, ValueError):
         return 400, {"fel": "resans ben saknar tider"}
+    typer = {t for t in (resa.get("typer") or STANDARD_TYPER) if t in TYPER}
+    if not typer:
+        return 400, {"fel": "välj minst en sorts avisering"}
     k = _nyckel(sub, resa.get("id"))
     with _lock:
         gammal = _bevak.get(k)
         if len(_bevak) > 500 and not gammal:
             return 503, {"fel": "för många bevakningar"}
-        _bevak[k] = {"sub": sub, "resa": resa, "skickat": gammal["skickat"] if gammal else set(), "slut": slut}
+        _bevak[k] = {"sub": sub, "resa": resa, "typer": typer, "skickat": gammal["skickat"] if gammal else set(), "slut": slut}
     return 200, {"ok": True, "till": slut}
 
 
@@ -331,9 +402,35 @@ def testa(body):
     sub = body.get("sub") or {}
     if not _giltig(sub):
         return 400, {"fel": "ogiltig mottagare"}
-    st = skicka_till(sub, {"title": "Aviseringar är på", "body": "Du får besked när det är dags att gå, när fordonet närmar sig och när du ska kliva av.",
-                      "tag": "test"})
+    st = skicka_till(sub, {"title": "Aviseringar är på", "body": "Här kommer besked om resan du har valt att bevaka.", "tag": "test"})
     return (200 if 200 <= st < 300 else 502), {"status": st}
+
+
+# ---------------- ntfy ----------------
+# Mottagaren väljer server (https) och ämne. Ämnet fungerar som ett lösenord: den som vet det kan läsa beskeden.
+NTFY_SERVER_RE = _re.compile(r"^https://[\w.-]+(:\d+)?(/[\w.-]+)*$")
+NTFY_AMNE_RE = _re.compile(r"^[\w-]{6,64}$")
+
+
+def _ntfy_server(sub):
+    return str(sub["ntfy"].get("server") or "https://ntfy.sh").rstrip("/")
+
+
+def skicka_ntfy(sub, data):
+    url = data.get("url") or ""
+    body = {"topic": sub["ntfy"]["amne"], "title": data.get("title", ""), "message": data.get("body") or data.get("title", ""),
+            "priority": data.get("prio", 3), "tags": ["warning"] if data.get("prio", 3) >= 4 else ["bus"]}
+    if url.startswith("https://"):
+        body["click"] = url
+    req = urllib.request.Request(_ntfy_server(sub), data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            return r.status
+    except urllib.error.HTTPError as e:
+        return 502 if e.code in (404, 410) else e.code   # 404/410 betyder här inte att mottagaren är borta
+    except Exception as e:  # noqa: BLE001
+        print(f"ntfy: {e}", flush=True)
+        return 502
 
 
 # ---------------- E-post (SMTP) ----------------
